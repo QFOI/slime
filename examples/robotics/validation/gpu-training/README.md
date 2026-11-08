@@ -6,7 +6,7 @@ Two completed jobs passed **eight real Megatron updates**, actor-to-SGLang weigh
 
 ## Initial run
 
-Evidence: [initial.json](initial.json), [initial-checkpoint.json](initial-checkpoint.json), [runtime.json](runtime.json).
+Evidence: [initial.json](https://github.com/QFOI/slime/blob/5ee2b5cb/examples/robotics/validation/gpu-training/initial.json), [initial-checkpoint.json](https://github.com/QFOI/slime/blob/5ee2b5cb/examples/robotics/validation/gpu-training/initial-checkpoint.json), [runtime.json](https://github.com/QFOI/slime/blob/5ee2b5cb/examples/robotics/validation/gpu-training/runtime.json).
 
 | Update | Harness / profile | Episodes | Sample segments | Generated tokens | Image exposures in training contexts | Gradient norm | Serving weight version |
 |---|---|---:|---:|---:|---:|---:|---:|
@@ -25,7 +25,7 @@ The saved visual patch embedding has 136,007 changed BF16 elements relative to t
 
 ## Checkpoint recovery
 
-The successful recovery job loaded iteration 3 into a fresh training runtime and completed updates 4–7, using the revised expert prompt and full layer recomputation. It exited 0. Optimizer/RNG loading remained enabled, `finetune` was false, and `--use-checkpoint-opt-param-scheduler` retained the saved scheduler. The dataset cursor advanced from sample index 16 / epoch 0 to sample index 32 / epoch 1; both checkpoints retain 1,311 optimizer tensor keys and RNG metadata. This is a continuation with a prompt clarification, not an exact replay experiment. Evidence: [resume.json](resume.json), [recovery-state.json](recovery-state.json).
+The successful recovery job loaded iteration 3 into a fresh training runtime and completed updates 4–7, using the revised expert prompt and full layer recomputation. It exited 0. Optimizer/RNG loading remained enabled, `finetune` was false, and `--use-checkpoint-opt-param-scheduler` retained the saved scheduler. The dataset cursor advanced from sample index 16 / epoch 0 to sample index 32 / epoch 1; both checkpoints retain 1,311 optimizer tensor keys and RNG metadata. This is a continuation with a prompt clarification, not an exact replay experiment. Evidence: [resume.json](https://github.com/QFOI/slime/blob/5ee2b5cb/examples/robotics/validation/gpu-training/resume.json), [recovery-state.json](https://github.com/QFOI/slime/blob/5ee2b5cb/examples/robotics/validation/gpu-training/recovery-state.json).
 
 | Update | Harness / profile | Episodes | Sample segments | Generated tokens | Image exposures | Gradient norm |
 |---|---|---:|---:|---:|---:|---:|
@@ -40,7 +40,7 @@ The prompt clarification did **not** resolve this small model's PTC behavior: al
 
 ## Runtime and scope
 
-The existing outer Ray cluster only reserves two GPUs and launches an isolated GPU container. Training and SGLang run inside its separate Ray runtime; unrelated outer jobs remain running. The exact package/model pins and parallelism are in [runtime.json](runtime.json). The GPU image was pinned to Megatron commit `4b4acac9a1d28ea6829c8d4f566d75698a21249d` plus the repository's two SGLang 0.5.21 Megatron patches. A newer Megatron tree in a floating image was incompatible; do not assume an arbitrary `latest` image is equivalent.
+The existing outer Ray cluster only reserves two GPUs and launches an isolated GPU container. Training and SGLang run inside its separate Ray runtime; unrelated outer jobs remain running. The exact package/model pins and parallelism are in [runtime.json](https://github.com/QFOI/slime/blob/5ee2b5cb/examples/robotics/validation/gpu-training/runtime.json). The GPU image was pinned to Megatron commit `4b4acac9a1d28ea6829c8d4f566d75698a21249d` plus the repository's two SGLang 0.5.21 Megatron patches. A newer Megatron tree in a floating image was incompatible; do not assume an arbitrary `latest` image is equivalent.
 
 The simulator uses a separate Python environment with NumPy 1.26.4; the GPU environment uses NumPy 2.3.5. Both use robot-rollout 0.5.1. CC is 2.1.296; DSH and its ACP adapter are 0.1.0-rc.6. The simulation/robot MCP contract and independent verifier are unchanged.
 

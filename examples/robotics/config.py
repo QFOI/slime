@@ -130,6 +130,7 @@ def cc_options(cfg: Config) -> dict:
         if value is not None:
             args.extend([flag, str(value)])
     env = {
+        **cc.extra_env,
         "DISABLE_AUTOUPDATER": "1",
         "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
         "ENABLE_TOOL_SEARCH": "false",
@@ -140,7 +141,6 @@ def cc_options(cfg: Config) -> dict:
         "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE": str(cc.compaction.threshold_pct),
         "DISABLE_AUTO_COMPACT": "0" if cc.compaction.enabled else "1",
         "DISABLE_COMPACT": "0" if cc.compaction.enabled else "1",
-        **cc.extra_env,
     }
     if cc.thinking_budget is not None:
         env["MAX_THINKING_TOKENS"] = str(cc.thinking_budget)

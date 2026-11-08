@@ -10,9 +10,8 @@ from __future__ import annotations
 import json
 import shlex
 
+from slime.agent.harness.common import BaseHarness, HarnessContext, run_agent
 from slime.agent.sandbox import Sandbox
-
-from .common import BaseHarness, HarnessContext, run_agent
 
 
 class DeepSeekHarness(BaseHarness):

@@ -2,13 +2,13 @@
 
 **Historical CPU validation: CPU training integration passed.** Subsequent real GPU training and checkpoint recovery are documented in the [GPU validation report](../gpu-training/README.md). The results below remain CPU-only evidence.
 
-The host has no CUDA GPU and runs PyTorch `2.6.0+cpu`; Megatron is absent. The complete Qwen3.5-0.8B checkpoint has been staged on shared storage. [preflight.json](preflight.json) records the remaining resource/runtime failures. Do not treat these CPU results as a pretrained robot policy benchmark or as evidence that GPU training, weight synchronization or checkpoint recovery works.
+The host has no CUDA GPU and runs PyTorch `2.6.0+cpu`; Megatron is absent. The complete Qwen3.5-0.8B checkpoint has been staged on shared storage. [preflight.json](https://github.com/QFOI/slime/blob/5ee2b5cb/examples/robotics/validation/training/preflight.json) records the remaining resource/runtime failures. Do not treat these CPU results as a pretrained robot policy benchmark or as evidence that GPU training, weight synchronization or checkpoint recovery works.
 
 Staged checkpoint: `Qwen/Qwen3.5-0.8B`, revision `2fc06364715b967f1860aea9cf38778875588b17`, 1,746,942,600 safetensors bytes / 488 tensors. Model weights are not committed to this repository.
 
 ## Official harnesses and real robot simulation
 
-[cpu-training.json](cpu-training.json) records two successive optimization steps, each using CC/DSH × intuitive/expert × two sampled trajectories on Panda Reach: **16 episodes completed**, with eight valid reward=1 and eight valid reward=0 outcomes. These mixed outcomes are deliberate training-fixture behavior, not a claimed 100% robot success rate. The simulator and independent verifier compute all rewards; no score is injected.
+[cpu-training.json](https://github.com/QFOI/slime/blob/5ee2b5cb/examples/robotics/validation/training/cpu-training.json) records two successive optimization steps, each using CC/DSH × intuitive/expert × two sampled trajectories on Panda Reach: **16 episodes completed**, with eight valid reward=1 and eight valid reward=0 outcomes. These mixed outcomes are deliberate training-fixture behavior, not a claimed 100% robot success rate. The simulator and independent verifier compute all rewards; no score is injected.
 
 The CPU model is an explicit finite-grammar protocol fixture. A trainable RGB policy chooses between stopping and a public-pose controller action. Its stochastic first token has the actual normalized policy log probability; remaining grammar tokens have probability 1. This fixture is served through the production SGLang-protocol adapter, but it is **not the native SGLang inference engine or an LLM**.
 
@@ -29,7 +29,7 @@ The test uses the real slime `Sample`, `BatchBuilder`, rollout-level GRPO normal
 
 ## Actual Hugging Face vision tensors and backward
 
-[hf-vision.json](hf-vision.json) uses the official Qwen3.5 processor and a randomly initialized, reduced Qwen3.5 HF model: two full-attention text layers and one vision layer. Two images expand to 128 image tokens. The test uses slime's native packed MRoPE position builder, samples two real model tokens, and replays them for a policy-gradient update.
+[hf-vision.json](https://github.com/QFOI/slime/blob/5ee2b5cb/examples/robotics/validation/training/hf-vision.json) uses the official Qwen3.5 processor and a randomly initialized, reduced Qwen3.5 HF model: two full-attention text layers and one vision layer. Two images expand to 128 image tokens. The test uses slime's native packed MRoPE position builder, samples two real model tokens, and replays them for a policy-gradient update.
 
 - Maximum sampled/recomputed logprob error: `9.536743e-7`.
 - Vision gradient norm sum: `4.542698`; language-model parameters also change.

@@ -28,7 +28,6 @@ def inspect(config, checkpoint, required_gpus):
         ("sglang", "sglang"),
         ("megatron-core", "megatron.core"),
         ("transformers", "transformers"),
-        ("straw-queue", "straw"),
     ):
         try:
             present = importlib.util.find_spec(module) is not None

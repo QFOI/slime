@@ -180,6 +180,16 @@ def test_launch_lock_failure_only_succeeds_for_a_real_retry(tmp_path, fast_marke
         assert b"Cannot create agent launch lock" in result.stderr
 
 
+def test_launcher_permission_failure_does_not_spawn(tmp_path, fast_marker_polls):
+    sb = ShellFakeSandbox(run_script=lambda n: (0, "ok"))
+    asyncio.run(exec_and_wait(sb, cmd="true", time_budget_sec=60, tag="job"))
+    spawn = next(cmd for cmd in sb.exec_log if "setsid" in cmd).replace("/tmp/", str(tmp_path) + "/")
+    (tmp_path / ".job.sh").write_text("exit 0\n")
+    result = subprocess.run(["bash", "-c", "chmod() { return 1; }; " + spawn], capture_output=True, timeout=5)
+    assert result.returncode == 1
+    assert not (tmp_path / ".job.spawned").exists()
+
+
 def test_completion_poll_reads_files_without_starting_a_shell(fast_marker_polls):
     class Sandbox:
         reads = 0

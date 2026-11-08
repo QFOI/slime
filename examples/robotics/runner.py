@@ -23,10 +23,11 @@ import aiohttp
 from robot_rollout.bridge import Gateway
 from robot_rollout.trace import Trace, write_json
 
-from slime.agent.harness import ClaudeCodeHarness, DeepSeekHarness
+from slime.agent.harness import ClaudeCodeHarness
 from slime.agent.sandbox import EXIT_TIME_BUDGET_EXCEEDED
 
 from .config import Experiment, cc_options, episode_config
+from .harness import DeepSeekHarness
 from .sandbox import DockerSandbox, docker
 from .task import HarborTask, read_reward
 

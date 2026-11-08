@@ -168,5 +168,83 @@ def test_generation_budget_reserves_speculative_slots(
     asyncio.run(run())
 
 
+@pytest.mark.parametrize("prompt_tokens", [2, 3, None])
+def test_multimodal_sampler_preserves_token_contract(prompt_tokens):
+    async def run():
+        async def reply(request):
+            payload = await request.json()
+            assert payload["text"] == "view <image>"
+            assert payload["image_data"] == ["inline-image"]
+            assert "input_ids" not in payload
+            assert payload["return_logprob"] is True
+            assert payload["sampling_params"]["max_new_tokens"] == 4
+            meta = {"output_token_logprobs": [[-0.2, 101]], "completion_tokens": 1}
+            if prompt_tokens is not None:
+                meta["prompt_tokens"] = prompt_tokens
+            return web.json_response({"meta_info": meta})
+
+        app = web.Application()
+        app.router.add_post("/generate", reply)
+        async with TestServer(app) as server:
+            adapter = OpenAIAdapter(tokenizer=FakeTokenizer(), sglang_url=str(server.make_url("")))
+            request = call_sglang_generate(
+                [51, 52],
+                Session(sampling_defaults={"max_new_tokens": 4}),
+                {},
+                adapter=adapter,
+                multimodal_payload={"text": "view <image>", "image_data": ["inline-image"]},
+            )
+            if prompt_tokens != 2:
+                with pytest.raises(ValueError, match="prompt length differs"):
+                    await request
+            else:
+                turn = await request
+                assert turn.prompt_ids == [51, 52]
+                assert turn.output_ids == [101] and turn.output_log_probs == [-0.2]
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("partial", [True, False])
+def test_multimodal_rejects_continuations_and_sampling_overrides_before_http(partial):
+    adapter = OpenAIAdapter(
+        tokenizer=FakeTokenizer(),
+        sglang_url="http://unused",
+        rollout_args=SimpleNamespace(partial_rollout=partial),
+    )
+    payload = {"text": "view", "image_data": ["image"]}
+    if not partial:
+        payload["return_logprob"] = False
+    with pytest.raises(ValueError, match="partial rollout" if partial else "only text and image_data"):
+        asyncio.run(call_sglang_generate([1], Session(), {}, adapter=adapter, multimodal_payload=payload))
+
+
+def test_asyncio_timeout_aborts_the_inflight_generation(monkeypatch):
+    from unittest.mock import AsyncMock
+
+    from slime.agent.adapters import common
+
+    class TimedOutClient:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_):
+            pass
+
+        def post(self, *_args, **_kwargs):
+            # asyncio.TimeoutError is distinct from builtins.TimeoutError in 3.10.
+            raise asyncio.TimeoutError("upstream timeout")
+
+    abort = AsyncMock()
+    monkeypatch.setattr(common.aiohttp, "ClientSession", lambda **_: TimedOutClient())
+    monkeypatch.setattr(common, "_abort_sglang_request", abort)
+    adapter = OpenAIAdapter(tokenizer=FakeTokenizer(), sglang_url="http://sampler")
+    with pytest.raises(asyncio.TimeoutError):
+        asyncio.run(call_sglang_generate([1], Session(), {}, adapter=adapter))
+    abort.assert_awaited_once()
+    assert abort.call_args.args[0] == "http://sampler"
+    assert abort.call_args.args[1]
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__]))

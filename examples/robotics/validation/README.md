@@ -2,7 +2,7 @@
 
 真实 Gemini 最终 **6/8** 个组合通过独立物理评分。协议矩阵另有 **8/8** 通过。两类结果分开统计；协议测试使用确定性模型，不代表 LLM 能力。
 
-实现提交：`52a96bef82ce755066c903c2ab0e1d0b1a6876f3`。共享 runtime 为 robot-rollout v0.5.1；CC 2.1.296、官方 DSH/ACP 0.1.0-rc.6、Node 22.23.2。完整版本和逐例证据见 [evidence.json](evidence.json)。
+实现提交：`52a96bef82ce755066c903c2ab0e1d0b1a6876f3`。共享 runtime 为 robot-rollout v0.5.1；CC 2.1.296、官方 DSH/ACP 0.1.0-rc.6、Node 22.23.2。完整版本和逐例证据见 [evidence.json](https://github.com/QFOI/slime/blob/5ee2b5cb/examples/robotics/validation/evidence.json)。
 
 ## 真实模型
 
@@ -27,11 +27,11 @@
 
 CC：
 
-![CC expert Lift](panda-lift-cc-expert.jpg)
+![CC expert Lift](https://github.com/QFOI/slime/blob/5ee2b5cb/examples/robotics/validation/panda-lift-cc-expert.jpg)
 
 DSH（最终图像显示物理抬升；上游请求失败，整体运行仍是 aborted）：
 
-![DSH expert Lift](panda-lift-dsh-expert.jpg)
+![DSH expert Lift](https://github.com/QFOI/slime/blob/5ee2b5cb/examples/robotics/validation/panda-lift-dsh-expert.jpg)
 
 ## 协议与边界测试
 

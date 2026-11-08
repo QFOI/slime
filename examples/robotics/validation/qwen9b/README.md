@@ -11,7 +11,7 @@
 
 ## 冻结模型短预算评测
 
-[baseline.json](baseline.json) 是 16 个真实 Panda Reach episode 的脱敏证据。
+[baseline.json](https://github.com/QFOI/slime/blob/5ee2b5cb/examples/robotics/validation/qwen9b/baseline.json) 是 16 个真实 Panda Reach episode 的脱敏证据。
 固定环境 seed=17，每种组合重复 4 次，模型采样 temperature=0.8、top_p=1、top_k=-1。
 每次最多 1024 输出 token、16,384 context token、每 episode 最多 8 次请求和 240 秒。
 CC 2.1.296、DSH/ACP 0.1.0-rc.6；thinking、compaction、multiagent 均关闭。
@@ -40,7 +40,7 @@ completed 也不代表任务成功。观察到的限制包括：猜错 camera �
 
 ## 冻结模型扩展预算评测
 
-[extended.json](extended.json) 使用同一个冻结 checkpoint、同样的 prompt 和工具，仅扩展预算：
+[extended.json](https://github.com/QFOI/slime/blob/5ee2b5cb/examples/robotics/validation/qwen9b/extended.json) 使用同一个冻结 checkpoint、同样的 prompt 和工具，仅扩展预算：
 context=65,536、每次输出=4096、每 episode 请求=16、timeout=600 秒，每组合重复 2 次。
 thinking、compaction、multiagent 仍关闭。这是单独的预算实验，不能与短预算结果混合计算成功率。
 
@@ -109,7 +109,7 @@ actor TP=4、rollout TP=1，共 5 张 H20。GRPO 每组 4 个 episode，microbat
 
 ## 最后一次训练与用户停止
 
-[training-stopped.json](training-stopped.json) 保留最后一次运行的四次更新指标和 16 条 episode 结果。
+[training-stopped.json](https://github.com/QFOI/slime/blob/5ee2b5cb/examples/robotics/validation/qwen9b/training-stopped.json) 保留最后一次运行的四次更新指标和 16 条 episode 结果。
 四次梯度范数为 0.00825518、0.00613684、0.01344781、0.00705696；PG loss 均为 0，
 非零梯度来自 entropy=0.001，weight_decay=0。不能据此宣称机器人能力通过 RL 提升。
 保存阶段的容器主机内存快照为 489.5 GiB（并非峰值）。用户随后明确要求不保存、释放内存，
@@ -122,7 +122,7 @@ actor TP=4、rollout TP=1，共 5 张 H20。GRPO 每组 4 个 episode，microbat
 ## 历史保存故障与运行环境修复
 
 一次完整四步训练曾在最终 optimizer checkpoint 汇总时 OOM，详见
-[checkpoint-failed-attempt.json](checkpoint-failed-attempt.json)。Megatron 原默认汇总路径
+[checkpoint-failed-attempt.json](https://github.com/QFOI/slime/blob/5ee2b5cb/examples/robotics/validation/qwen9b/checkpoint-failed-attempt.json)。Megatron 原默认汇总路径
 临时申请 14.56 GiB GPU buffer，而该卡仅剩 7.66 GiB。该作业没有有效 checkpoint，
 后续从预训练模型重新开始，不把这四次更新当作连续续训。另一次运行显式追加
 `--distrib-optim-fully-reshardable-mem-efficient`，通过 CPU/Gloo 汇总完整 optimizer，
@@ -130,7 +130,7 @@ actor TP=4、rollout TP=1，共 5 张 H20。GRPO 每组 4 个 episode，microbat
 不能仅依据宿主机 free RAM。当前不再设置这些保存选项。
 
 CPU/Gloo 尝试曾在四次更新后的 checkpoint 写盘期间遇到运行环境重建，详见
-[interrupted-training.json](interrupted-training.json)。四组训练共有 16 个 episode、101 个采样段、
+[interrupted-training.json](https://github.com/QFOI/slime/blob/5ee2b5cb/examples/robotics/validation/qwen9b/interrupted-training.json)。四组训练共有 16 个 episode、101 个采样段、
 40,587 个生成 token；token/loss mask/logprob 长度、有限值以及非空图像张量均已直接检查。
 Serving weight version 从 1 到 4，四次梯度范数为 0.00673376、0.00460282、0.01112333、0.00818257；
 PG loss 均为 0，更新来自 entropy=0.001，而不是非零任务优势。CC expert 有 1/4 物理成功，

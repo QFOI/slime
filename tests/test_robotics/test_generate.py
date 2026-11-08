@@ -1,10 +1,30 @@
 """The standard slime Sample hook preserves indexing and never fabricates RL data."""
 
-import asyncio
+import importlib.util
+import sys
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
+
+NUM_GPUS = 0
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+if __name__ == "__main__":
+    if sys.version_info < (3, 11) or importlib.util.find_spec("robot_rollout") is None:
+        print("SKIP: robotics tests require Python >= 3.11 and the optional robot-rollout runtime")
+        raise SystemExit(0)
+    raise SystemExit(pytest.main([__file__, "-v"]))
+
+if sys.version_info < (3, 11):
+    pytest.skip("robot-rollout requires Python >= 3.11", allow_module_level=True)
+pytest.importorskip("robot_rollout", reason="Install the optional robot-rollout runtime to test robotics")
+
+import asyncio
+from types import SimpleNamespace
+
 
 from examples.robotics import generate as module
 from examples.robotics.task import HarborTask

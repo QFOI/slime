@@ -2,6 +2,11 @@
 # Single-node Qwen3.5 VL / GRPO bring-up. Requires a slime training image.
 # No pkill, Ray stop, dependency replacement, or external API credentials.
 set -euo pipefail
+ROBOT_DRY_RUN=0
+if [[ "${1:-}" == "--dry-run" ]]; then
+  ROBOT_DRY_RUN=1
+  shift
+fi
 ROBOT_SLIME_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROBOT_SLIME_ROOT"
 ROBOT_TRAIN_CONFIG="${ROBOT_TRAIN_CONFIG:-$ROBOT_SLIME_ROOT/examples/robotics/configs/training.yaml}"
@@ -64,8 +69,8 @@ ROBOT_TRAIN_COMMAND=(
 )
 # Keep smoke runs free of checkpoint gathering and large tensor dumps. Users
 # can explicitly append standard slime --save/--save-interval or debug flags.
-if [[ "${1:-}" == "--dry-run" ]]; then
-  printf '%q ' "${ROBOT_TRAIN_COMMAND[@]}"
+if [[ "$ROBOT_DRY_RUN" == "1" ]]; then
+  printf '%q ' "${ROBOT_TRAIN_COMMAND[@]}" "$@"
   printf '\n'
   exit 0
 fi

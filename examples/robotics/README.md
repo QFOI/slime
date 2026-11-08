@@ -3,6 +3,11 @@
 Harbor 任务包 → 独立机器人会话 → 官方 CC / DSH → 冻结状态 → 独立 Harbor verifier → slime `Sample`。
 支持外部 API 评测，以及接到 slime 所管理 SGLang actor 的多模态训练样本生成。CLI 使用 slime 原生的 `BaseHarness` 和 `Sandbox` 接口，任务代码与训练核心分离。
 
+这是 `QFOI/slime` 的应用集成分支，不是可整包提交上游的 PR。上游的
+[贡献范围](../../CONTRIBUTING.md)仅接收 bug fix 和可验证的通用 RL 优化；独立评测流程继续由
+[robot-rollout](https://github.com/QFOI/robot-rollout) 维护。通用修复须从当前 upstream/main
+单独建分支，附最小复现和 CPU 回归测试，不能夹带本示例、私有依赖或实验产物。
+
 训练使用独立的 [training.yaml](configs/training.yaml) 和 [训练说明](TRAINING.md)。两张 H20 上已完成 Qwen3.5-0.8B 的 8 次真实更新、权重同步和 checkpoint 恢复；这是训练链路验收，任务分数仍为 0。详见 [GPU 验证报告](validation/gpu-training/README.md)。
 
 ## 固定版本与来源
@@ -16,7 +21,7 @@ Harbor 任务包 → 独立机器人会话 → 官方 CC / DSH → 冻结状态 
 | 仿真 | robosuite `1.5.2` / MuJoCo `3.3.0`，CPU OSMesa |
 | Harbor 格式验证 | 官方 Harbor `0.25.0`，源码 `ac533ec72bc506c8a6bf6f296ba6ab80707fad89` |
 
-这个 slime 基线没有 DSH。新增的 `DeepSeekHarness` 遵循现有 harness 生命周期，使用 robot-rollout 已固定的官方 ACP host 和 PTC/MCP 图片插件；没有另写 agent loop。CC 增加可选的每 episode `HarnessContext.options`，避免并发修改全局环境；原 coding-agent 环境变量配置仍兼容。
+这个 slime 基线没有 DSH。[DeepSeekHarness](harness.py) 放在机器人示例中，遵循现有 harness 生命周期，使用 robot-rollout 已固定的官方 ACP host 和 PTC/MCP 图片插件；没有另写 agent loop。核心 `slime.agent.harness` 不依赖或导出这个私有集成。CC 增加可选的每 episode `HarnessContext.options`，避免并发修改全局环境；原 coding-agent 环境变量配置仍兼容。
 
 Nexus embodied 的设计体现在四个边界：任务/环境/agent 分离，工具服务拥有物理会话，结束后冻结与评分，任何最终自然语言结论都不进入奖励。没有复制或依赖 Nexus 内部源码。保持 robot-rollout 用户指定的相对 move_to 语义，而非改成其他框架的绝对坐标接口。
 
@@ -28,7 +33,7 @@ Linux、Python 3.12、Docker、Bubblewrap、OSMesa。模型可在独立 GPU 机�
 git clone git@github.com:QFOI/slime.git
 git clone --branch v0.5.1 git@github.com:QFOI/robot-rollout.git
 cd slime
-git switch codex/robotics-harbor
+git switch codex/robotics-training
 python3.12 -m venv .venv-robotics
 source .venv-robotics/bin/activate
 pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cpu
@@ -105,6 +110,10 @@ JSONL 只是带任务路径/内容摘要的 Harbor 索引；任务内容变更�
 ## 验证
 
 本次 [hy-stem 验收报告](validation/README.md)：真实 CLI/仿真协议矩阵 8/8 通过；真实 Gemini 完整通过 6/8，两例 DSH Lift 被上游 429/500 中止，单并发重试仍无可用供应商账号。失败证据与成功证据一并保留。
+
+历史 JSON/截图通过不可变提交链接访问，不再作为源码 diff 的一部分；新运行产物由 `.gitignore`
+排除。机器人 CPU 测试需要已授权安装的 robot-rollout；缺少依赖时会明确跳过，不代表通过了
+机器人集成验收。核心 agent 和 Qwen VL 回归测试无需这个私有依赖。
 
 ```bash
 python -m pytest tests/test_robotics tests/test_agent/test_harness.py tests/test_agent/test_sandbox_exec_and_wait.py -q

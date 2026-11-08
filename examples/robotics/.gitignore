@@ -1,3 +1,6 @@
 .cache/
 runs/
 *.local.yaml
+validation/**/*.json
+validation/*.json
+validation/*.jpg

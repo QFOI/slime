@@ -1,31 +1,35 @@
 """Per-episode harness settings must not leak across concurrent samples."""
 
+import importlib.util
+import sys
+from pathlib import Path
+
+import pytest
+
+NUM_GPUS = 0
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+if __name__ == "__main__":
+    if sys.version_info < (3, 11) or importlib.util.find_spec("robot_rollout") is None:
+        print("SKIP: robotics tests require Python >= 3.11 and the optional robot-rollout runtime")
+        raise SystemExit(0)
+    raise SystemExit(pytest.main([__file__, "-v"]))
+
+if sys.version_info < (3, 11):
+    pytest.skip("robot-rollout requires Python >= 3.11", allow_module_level=True)
+pytest.importorskip("robot_rollout", reason="Install the optional robot-rollout runtime to test robotics")
+
 import asyncio
 import json
 from unittest.mock import AsyncMock
 
+from examples.robotics.harness import DeepSeekHarness
 from robot_rollout.config import Config
 
-from slime.agent.harness import ClaudeCodeHarness, DeepSeekHarness, HarnessContext
-from slime.agent.harness import claude_code as cc_module
-
-
-def test_robot_cc_options_ignore_ambient_coding_flags(monkeypatch):
-    launch = AsyncMock(return_value=0)
-    monkeypatch.setattr(cc_module, "run_agent", launch)
-    monkeypatch.setenv("SLIME_AGENT_CC_EXTRA_ARGS", "--tools Bash")
-    monkeypatch.setenv("SLIME_AGENT_CC_EXTRA_ENVS", '{"ANTHROPIC_BASE_URL":"http://wrong"}')
-    ctx = HarnessContext(
-        workdir="/workspace",
-        session_id="own-token",
-        adapter_url="http://own-gateway",
-        options={"args": ["--tools", ""], "max_compactions": 0},
-    )
-    asyncio.run(ClaudeCodeHarness().launch_and_wait(None, ctx, "solve", 60))
-    values = launch.call_args.kwargs
-    assert "--tools Bash" not in values["start_cmd"]
-    assert values["env"]["ANTHROPIC_BASE_URL"] == ctx.adapter_url
-    assert values["env"]["ANTHROPIC_AUTH_TOKEN"] == ctx.session_id
+from slime.agent.harness import HarnessContext
 
 
 def test_dsh_model_registry_cannot_bypass_episode_gateway():

@@ -535,6 +535,12 @@ async def call_sglang_generate(
     Module-level (not a method) so tests can monkeypatch it.
     """
     logger = adapter.logger
+    partial_rollout = getattr(adapter.rollout_args, "partial_rollout", False)
+    if multimodal_payload is not None:
+        if partial_rollout:
+            raise ValueError("Multimodal agent turns do not support partial rollout yet")
+        if set(multimodal_payload) != {"text", "image_data"}:
+            raise ValueError("Multimodal agent input must contain only text and image_data")
     sp = _sampling_params(session, body, max_token_keys=adapter.max_token_keys, stop_keys=adapter.stop_keys)
     if sp.get("top_p", 1.0) < 1:
         sp["custom_params"] = {**sp.get("custom_params", {}), "return_top_p_token_ids": True}
@@ -574,7 +580,6 @@ async def call_sglang_generate(
     timeout = aiohttp.ClientTimeout(total=None, sock_read=900)
     captured = Sample(tokens=list(prompt_ids))
     max_new_tokens = int(sp["max_new_tokens"])
-    partial_rollout = getattr(adapter.rollout_args, "partial_rollout", False)
     finish = "length"
     try:
         async with aiohttp.ClientSession(timeout=timeout) as sess:
@@ -588,8 +593,6 @@ async def call_sglang_generate(
                     **request_options,
                 }
                 if multimodal_payload is not None:
-                    if partial_rollout:
-                        raise ValueError("Multimodal agent turns do not support partial rollout yet")
                     # SGLang must expand image placeholders itself. The local
                     # processor's expanded IDs are retained for training only.
                     payload.pop("input_ids")
@@ -690,7 +693,7 @@ async def call_sglang_generate(
                         trace_span(target, "partial_rollout_backoff", record_error=False) if target else nullcontext()
                     ):
                         await asyncio.sleep(0.1)
-    except (asyncio.CancelledError, aiohttp.ClientError, TimeoutError) as e:
+    except (asyncio.CancelledError, aiohttp.ClientError, asyncio.TimeoutError) as e:
         # free the sglang slot eagerly on client cancel/timeout, else the
         # orphaned generation keeps occupying KV until its own length cap
         logger.debug("[%s] sid=%s rid=%s turn aborted: %s", adapter.log_prefix, session_id, rid, type(e).__name__)

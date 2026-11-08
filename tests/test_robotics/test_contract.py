@@ -1,10 +1,30 @@
 """Harbor, profile and reward boundaries; no model credentials or simulator."""
 
-import json
-import shutil
+import importlib.util
+import sys
 from pathlib import Path
 
 import pytest
+
+NUM_GPUS = 0
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+if __name__ == "__main__":
+    if sys.version_info < (3, 11) or importlib.util.find_spec("robot_rollout") is None:
+        print("SKIP: robotics tests require Python >= 3.11 and the optional robot-rollout runtime")
+        raise SystemExit(0)
+    raise SystemExit(pytest.main([__file__, "-v"]))
+
+if sys.version_info < (3, 11):
+    pytest.skip("robot-rollout requires Python >= 3.11", allow_module_level=True)
+pytest.importorskip("robot_rollout", reason="Install the optional robot-rollout runtime to test robotics")
+
+import json
+import shutil
+
 
 from examples.robotics.config import Experiment, cc_options, episode_config, load_experiment
 from examples.robotics.task import HarborTask, read_reward
@@ -101,6 +121,29 @@ def test_profile_is_enforced_by_tools_and_prompt(agent, profile):
 def test_extra_cli_flags_cannot_reenable_code_in_intuitive():
     with pytest.raises(ValueError, match="typed configuration|boundaries"):
         Experiment(tasks=["x"], runtime={"claude": {"extra_args": ["--tools", "Bash"]}})
+
+
+def test_extra_environment_cannot_override_profile_controls():
+    experiment = Experiment(
+        tasks=["x"],
+        runtime={
+            "claude": {
+                "compaction": {"enabled": False},
+                "extra_env": {
+                    "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1",
+                    "ENABLE_CLAUDEAI_MCP_SERVERS": "true",
+                    "DISABLE_COMPACT": "0",
+                    "USER_TOOL_OPTION": "custom",
+                },
+            }
+        },
+    )
+    cfg = episode_config(experiment, agent="cc", profile="intuitive", instruction="task", mcp={})
+    env = cc_options(cfg)["env"]
+    assert env["CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS"] == "0"
+    assert env["ENABLE_CLAUDEAI_MCP_SERVERS"] == "false"
+    assert env["DISABLE_COMPACT"] == "1"
+    assert env["USER_TOOL_OPTION"] == "custom"
 
 
 def test_custom_mcp_only_mounted_for_expert():

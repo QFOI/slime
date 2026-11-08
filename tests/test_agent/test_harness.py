@@ -18,7 +18,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
@@ -30,6 +30,7 @@ from tests.test_agent._fakes import FakeSandbox  # noqa: E402
 
 from slime.agent import sandbox as sandbox_mod  # noqa: E402
 from slime.agent.harness import ClaudeCodeHarness, CodexHarness, HarnessContext  # noqa: E402
+from slime.agent.harness import claude_code as cc_module
 from slime.agent.harness import common as hc  # noqa: E402
 
 NUM_GPUS = 0
@@ -388,6 +389,24 @@ def test_base_harness_run_calls_steps_in_order():
         assert order == ["useradd", "settings.json", "setsid"]
 
     asyncio.run(run_case())
+
+
+def test_robot_cc_options_ignore_ambient_coding_flags(monkeypatch):
+    launch = AsyncMock(return_value=0)
+    monkeypatch.setattr(cc_module, "run_agent", launch)
+    monkeypatch.setenv("SLIME_AGENT_CC_EXTRA_ARGS", "--tools Bash")
+    monkeypatch.setenv("SLIME_AGENT_CC_EXTRA_ENVS", '{"ANTHROPIC_BASE_URL":"http://wrong"}')
+    ctx = HarnessContext(
+        workdir="/workspace",
+        session_id="own-token",
+        adapter_url="http://own-gateway",
+        options={"args": ["--tools", ""], "max_compactions": 0},
+    )
+    asyncio.run(ClaudeCodeHarness().launch_and_wait(None, ctx, "solve", 60))
+    values = launch.call_args.kwargs
+    assert "--tools Bash" not in values["start_cmd"]
+    assert values["env"]["ANTHROPIC_BASE_URL"] == ctx.adapter_url
+    assert values["env"]["ANTHROPIC_AUTH_TOKEN"] == ctx.session_id
 
 
 if __name__ == "__main__":
