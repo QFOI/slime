@@ -1,6 +1,7 @@
 # Install the separately versioned shared runtime from your authorized checkout:
 # python -m pip install -e '/path/to/robot-rollout[sim]'
-# robot-rollout v0.7.0 commit: 069de35b0cb7af874314fbb4b6152edd08a2cd2d
+# robot-rollout v0.8.0 commit: 39a2405542050d09245d52aa7375b0d68ff29db0
+# Use [tabletop] instead of [sim] for the optional Tabletop400 catalog.
 # Slime's Sample/harness imports require CPU torch even for rollout-only evaluation.
 aiohttp>=3.11,<4
 httpx>=0.28,<1

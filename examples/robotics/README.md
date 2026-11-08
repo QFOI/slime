@@ -16,7 +16,7 @@ python -m examples.robotics validate examples/robotics/configs/unified.yaml
 python -m examples.robotics rollout examples/robotics/configs/unified.yaml
 ```
 
-该示例需要含 Codex 0.166.0 的 `slime-robotics:0.3` 镜像。构建时给
+该示例需要含 Codex 0.166.0 的 `slime-robotics:0.4` 镜像。构建时给
 `build_runtime.py` 增加 `--codex-runtime /path/to/linux-runtime`，该目录须包含
 `bin/codex` 及其同级资源目录。CC 固定 2.1.296，DSH 固定 0.1.0-rc.6。
 
@@ -65,8 +65,8 @@ Nexus embodied 的设计体现在四个边界：任务/环境/agent 分离，工
 
 Linux、Python 3.12、Docker、Bubblewrap、OSMesa。模型可在独立 GPU 机器上提供 SGLang `/v1` API；rollout 机器无需 GPU。robot-rollout 为私有依赖，团队需要该仓库的读取权限。
 
-当前共享 runtime 为 v0.7.0，仿真固定 MuJoCo 4.0.0 / robosuite 1.5.2，
-CLI/verifier 镜像为 `slime-robotics:0.3`。host 仿真环境与镜像必须一起升级，
+当前共享 runtime 为 v0.8.0，仿真固定 MuJoCo 4.0.0 / robosuite 1.5.2，
+CLI/verifier 镜像为 `slime-robotics:0.4`。host 仿真环境与镜像必须一起升级，
 旧 `robot-physics/v1` 及没有 schema 的证据不兼容新版 verifier。建议在本地 SSD
 安装仿真环境与 CLI，并将 YAML 顶层 `session_python` 指向新环境；GPU 训练依赖
 保持独立。完整验收及范围见 [统一引擎验证](validation/unified-engines.md)。
@@ -200,3 +200,37 @@ smoke 使用真实固定版本 CLI、真实 HTTP MCP、真实 MuJoCo 与独立 v
 文件系统无可用空间阻塞；agent 用户创建目录报 `No space left on device`，没有有效评分。
 因此本轮没有新增真实 CLI 成功结论，也没有重跑 GPU 训练或生成 checkpoint。历史 GPU 与 CLI
 验收结果的范围仍以各自报告为准。
+
+### Tabletop400 场景集
+
+共享 runtime 0.8.0 提供 400 个结构不同的 LIBERO / LIBERO-plus 任务实例，
+使用与 Reach/Lift 相同的 MuJoCo 4.0.0 后端、RobotControl 工具接口和独立 verifier。
+其中 121 个为去重后的原始任务，279 个为不同物体库存的官方变体；不是换 seed 凑数，
+也不等于 400 种独立技能。原始目标程序有 103 组。
+
+在装有 `robot-rollout[tabletop]` 的 Linux / Python 3.12 环境执行：
+
+```bash
+export ROBOT_TABLETOP_ROOT=/your/shared/assets/tabletop400/libero
+robot-rollout tabletop prepare
+robot-rollout tabletop export-slime --output /your/data/tabletop400
+python -m examples.robotics validate /your/data/tabletop400/experiment.yaml
+python -m examples.robotics rollout /your/data/tabletop400/experiment.yaml
+```
+
+导出的 YAML 可以直接选择 CC / DSH / Codex 和 intuitive / expert；
+默认 `session_python` 是导出时的解释器，任务包固定当前资产路径。
+需要在所有 rollout worker 上使用相同的共享路径；迁移路径后重新导出。
+DSH 的 PTC 继续由 harness 配置，工具层不添加 batch_actions。
+
+`dataset.jsonl` 延续现有 Harbor package 引用和 digest 约定，训练仍走同一个
+`examples.robotics.generate.generate`。新 verifier 通过 `robot-tabletop/v1`
+物理证据重新计算所有 BDDL 目标，分别报告 `native_success` 与稳定、释放后的
+`physical_success`；后者作为 reward。两个 profile 使用相同成功标准。
+必须使用与 host runtime 匹配的 `slime-robotics:0.4` 镜像。
+
+本次验证包括 400 个 package 的加载、digest、engine/task 映射，现有训练数据边界回归，
+以及 host 的实际场景/动作/评分检查。六组 CC / DSH / Codex × intuitive / expert
+还通过了真实 Docker CLI → MCP → MuJoCo → 离线 verifier 链路；模型接口为确定性
+测试 fixture，无关动作正确获得 0 分。没有在这 400 个任务上启动 GPU 训练。
+详细来源、配置和实测范围见 robot-rollout 的 `docs/TABLETOP400.md`。

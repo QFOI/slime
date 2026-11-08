@@ -69,7 +69,7 @@ GPU 结果仅覆盖当时的 CC/DSH，不能作为 Codex 的 GPU 验收。
 
 历史 9B 保存测试中，NCCL optimizer 汇总额外申请约 14.6 GiB 显存并 OOM；另用 `--distrib-optim-fully-reshardable-mem-efficient` 转到 CPU/Gloo，保存期间训练容器的主机内存快照达到 489.5 GiB（不是峰值测量）。最终按用户要求停止，取消 checkpoint 验收。这两个保存路径都不由当前 launcher 默认触发。
 
-在已安装 slime GPU 训练依赖的 Linux 环境运行。不要在 GPU 训练环境照搬评测 README 的 CPU torch 安装命令。依赖沿用 slime 的 Megatron/SGLang/CUDA 组合，另安装固定 robot-rollout runtime、OSMesa、Bubblewrap，并准备 `slime-robotics:0.3` Docker 镜像。运行机器人会话的 Ray worker 必须能够启动 Docker、访问任务目录和相同 HF processor。
+在已安装 slime GPU 训练依赖的 Linux 环境运行。不要在 GPU 训练环境照搬评测 README 的 CPU torch 安装命令。依赖沿用 slime 的 Megatron/SGLang/CUDA 组合，另安装固定 robot-rollout runtime、OSMesa、Bubblewrap，并准备 `slime-robotics:0.4` Docker 镜像。运行机器人会话的 Ray worker 必须能够启动 Docker、访问任务目录和相同 HF processor。
 
 本 fork 的根 `docker/Dockerfile` 默认 SGLang image 为 `v0.5.21`，Megatron 源码为 `4b4acac9a1d28ea6829c8d4f566d75698a21249d`，并应用 slime 自带补丁。应以这套 GPU runtime 为起点。CPU 验证环境安装的 SGLang `0.5.9` 只用于调用官方 tool parser，**不是 GPU 训练依赖锁**；预检只检查基础资源/文件/包存在性，不能替代 GPU runtime ABI 与模型兼容验证。
 
@@ -106,11 +106,16 @@ bash examples/robotics/train.sh
 
 当 GPU 训练栈需要 NumPy 2，而固定的仿真依赖需要 NumPy 1.26 时，可以在 YAML 顶层指定 `session_python: /path/to/sim-venv/bin/python`。只有独立的机器人/MCP 进程使用该解释器；模型、processor、训练与推理仍使用 GPU 环境。相对路径以 YAML 所在目录解析。仿真环境需安装 `robot-rollout[sim]`、MCP、uvicorn，并能导入当前 slime checkout。默认不设置时沿用当前解释器。
 
-v0.7 仿真升级为 MuJoCo 4.0.0 / robosuite 1.5.2，必须同时更新 host 的
-`session_python` 环境和 `slime-robotics:0.3` CLI/verifier 镜像。新版 reward 从
+当前 v0.8 runtime 沿用 MuJoCo 4.0.0 / robosuite 1.5.2，必须同时更新 host 的
+`session_python` 环境和 `slime-robotics:0.4` CLI/verifier 镜像。新版 reward 从
 物理测量重算 0.5 秒稳定保持，Lift 额外要求最低点离桌、双指受力和无外部支撑；
 旧原生高度阈值分数不可直接混入新训练曲线。此升级完成 CPU 运控、CLI/MCP 和
 verifier 验收，没有重新运行 GPU optimizer 更新，历史 GPU 结论仍限于当时版本。
+
+Tabletop400 还需在该仿真环境安装 `robot-rollout[tabletop]` 并准备固定资产。
+`robot-rollout tabletop export-slime` 生成的 `dataset.jsonl` 直接沿用现有任务引用、
+digest 与 `generate` 数据路径；模型采样和优化器参数不变。新任务的主 reward 是
+稳定、释放后的 `physical_success`，与原始 `native_success` 分开记录。
 
 ## 保存、恢复与验收范围
 

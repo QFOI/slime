@@ -12,6 +12,7 @@ import json
 import math
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import tomllib
 from pydantic import BaseModel, ConfigDict, Field
@@ -23,6 +24,7 @@ class RobotSpec(BaseModel):
     task: str
     seed: int = 17
     command_budget: int = Field(default=80, gt=0)
+    options: dict[str, Any] = Field(default_factory=dict)
 
 
 @dataclass(frozen=True)

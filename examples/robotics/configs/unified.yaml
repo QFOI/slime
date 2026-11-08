@@ -5,7 +5,7 @@ engine:
   kind: robosuite
 repeats: 1
 concurrency: 1
-image: slime-robotics:0.3
+image: slime-robotics:0.4
 output_dir: ../runs/unified
 max_model_requests: 40
 training: {enabled: false}

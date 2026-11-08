@@ -6,7 +6,7 @@ engine:
   kind: robosuite
 training:
   enabled: true
-image: slime-robotics:0.3
+image: slime-robotics:0.4
 output_dir: ../runs/training-codex
 max_model_requests: 16
 runtime:

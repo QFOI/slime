@@ -7,7 +7,7 @@ profiles: [intuitive, expert]
 repeats: 1
 concurrency: 1
 max_model_requests: 60
-image: slime-robotics:0.3
+image: slime-robotics:0.4
 output_dir: ../runs/evaluation
 runtime:
   # SGLang /v1, other OpenAI-compatible APIs, Anthropic and Gemini are supported.

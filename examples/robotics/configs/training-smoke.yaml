@@ -5,7 +5,7 @@ agents: [cc, dsh]
 profiles: [intuitive, expert]
 training:
   enabled: true
-image: slime-robotics:0.3
+image: slime-robotics:0.4
 output_dir: ../runs/training-smoke/episodes
 max_model_requests: 8
 # If sim dependencies need a separate venv, set session_python here.

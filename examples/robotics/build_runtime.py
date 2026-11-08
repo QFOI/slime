@@ -1,6 +1,7 @@
 """Build a Linux CLI image from verified, locally installed robot-rollout runtimes.
 
-No API credentials, simulator data, or task verifiers enter this image.
+The shared offline scorer and catalog are included; API credentials, simulator
+assets and task-specific verifier scripts are supplied separately.
 """
 
 from __future__ import annotations
@@ -13,7 +14,7 @@ import tarfile
 import tempfile
 from pathlib import Path
 
-ROBOT_ROLLOUT_COMMIT = "069de35b0cb7af874314fbb4b6152edd08a2cd2d"
+ROBOT_ROLLOUT_COMMIT = "39a2405542050d09245d52aa7375b0d68ff29db0"
 
 
 def main():
@@ -25,7 +26,7 @@ def main():
         required=True,
         help="Linux Codex 0.166.0 directory containing bin/codex and its sibling resources",
     )
-    parser.add_argument("--tag", default="slime-robotics:0.3")
+    parser.add_argument("--tag", default="slime-robotics:0.4")
     args = parser.parse_args()
     root = args.robot_rollout.resolve()
     revision = subprocess.check_output(

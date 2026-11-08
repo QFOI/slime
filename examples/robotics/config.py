@@ -30,7 +30,7 @@ class Experiment(BaseModel):
     )
     repeats: int = Field(default=1, gt=0)
     concurrency: int = Field(default=1, gt=0)
-    image: str = "slime-robotics:0.3"
+    image: str = "slime-robotics:0.4"
     session_python: str | None = None
     output_dir: str = "runs"
     startup_timeout_sec: float = Field(default=180, gt=0)
@@ -49,7 +49,7 @@ class Experiment(BaseModel):
             raise ValueError("Robot profiles own CLI tool/settings boundaries; use explicit supported config fields")
         if cc.multiagent.enabled or cc.multiagent.teams:
             raise ValueError("Robot profiles serialize physical control; multiagent must be disabled")
-        if self.runtime.evaluation.cases or self.runtime.evaluation.cases_file:
+        if self.runtime.evaluation.cases or self.runtime.evaluation.cases_file or self.runtime.evaluation.catalog:
             raise ValueError("Use Harbor tasks, not a second robot-rollout case dataset")
         if "robot" in self.runtime.mcp_servers:
             raise ValueError("The robot MCP server is task-owned; use another name for custom expert tools")
