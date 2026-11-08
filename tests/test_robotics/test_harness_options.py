@@ -61,7 +61,7 @@ def test_codex_reuses_core_harness_and_keeps_episode_settings_isolated(monkeypat
         assert settings["features"]["shell_tool"] is False
         assert settings["model_providers"]["slime"]["base_url"] == "http://model/v1"
         assert settings["model_instructions_file"] == "/workspace/.harness/system.md"
-        assert "Do not write or execute code" in sb.write_file.call_args_list[0].args[1]
+        assert "Do not use Python, shell" in sb.write_file.call_args_list[0].args[1]
         return settings
 
     async def run():

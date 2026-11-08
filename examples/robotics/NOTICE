@@ -1,6 +1,6 @@
 The expert control prompt and robot runtime interface are derived from
-QFOI/robot-rollout v0.6.0 (Apache-2.0), commit
-1f572ee43776423f89c28c8593583dab64f00a2e.
+QFOI/robot-rollout v0.6.1 (Apache-2.0), commit
+d18604b0bff93f137907ca4d6215e2a2faee08ac.
 This includes the portable-device integration at 22f85a1fa97fdaffbaeecb39065055e3e633a90f.
 
 Claude Code is separately licensed software installed from its official

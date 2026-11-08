@@ -50,7 +50,7 @@ GPU 结果仅覆盖当时的 CC/DSH，不能作为 Codex 的 GPU 验收。
 | agent timeout | 600 秒，另受 Harbor task timeout 限制 |
 | compaction | CC、DSH 都关闭；可以在 YAML 开启，压缩请求也计入训练段 |
 | multiagent / builtin shell | 关闭 |
-| DSH tool mode | intuitive=native；expert=PTC |
+| DSH tool mode | `runtime.dsh.tools_mode` 独立选择 native/ptc/both，默认 ptc；profile 不覆盖 |
 | expert Python / depth | 保留原专家工具和 Bubblewrap 隔离 |
 
 模型权重、采样、训练 batch、学习率由 slime 参数配置。`sampling_params` 直接进入 SGLang，优先于 CLI/harness 默认值。SGLang `top_k=-1` 不再经过 DSH 外部 API 的参数校验。

@@ -20,6 +20,7 @@ runtime:
     compaction: {enabled: false, threshold_pct: 70, max_compactions: 0}
     multiagent: {enabled: false}
   dsh:
+    tools_mode: ptc
     expected_version: 0.1.0-rc.6
     acp_version: 0.1.0-rc.6
     context_window: 65536

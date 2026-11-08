@@ -103,12 +103,11 @@ def test_profile_is_enforced_by_tools_and_prompt(agent, profile):
     )
     assert cfg.claude.tools == cfg.dsh.builtin_tools == []
     assert cfg.claude.multiagent.enabled is False
+    assert cfg.dsh.tools_mode == experiment.runtime.dsh.tools_mode
     if profile == "intuitive":
-        assert cfg.dsh.tools_mode == "native"
-        assert len(cfg.claude.allowed_tools) == 4
-        assert "Do not write or execute code" in cfg.prompt.system
+        assert len(cfg.claude.allowed_tools) == 3
+        assert "Do not use Python, shell" in cfg.prompt.system
     else:
-        assert cfg.dsh.tools_mode == "ptc"
         assert "mcp__robot__run_python" in cfg.claude.allowed_tools
         assert "RGB-D" in cfg.prompt.system
     options = cc_options(cfg)
@@ -116,6 +115,15 @@ def test_profile_is_enforced_by_tools_and_prompt(agent, profile):
     assert "--strict-mcp-config" in options["args"]
     assert options["args"][options["args"].index("--settings") + 1] == "/home/agent/.claude/settings.json"
     assert cfg.prompt.user.startswith("test task\n")
+
+
+@pytest.mark.parametrize("profile", ["intuitive", "expert"])
+@pytest.mark.parametrize("mode", ["native", "ptc", "both"])
+def test_robot_profile_preserves_harness_tool_mode(profile, mode):
+    experiment = Experiment(tasks=["x"], runtime={"dsh": {"tools_mode": mode}})
+    cfg = episode_config(experiment, agent="dsh", profile=profile, instruction="task", mcp={})
+    assert cfg.dsh.tools_mode == mode
+    assert "mcp__robot__batch_actions" not in cfg.claude.allowed_tools
 
 
 def test_extra_cli_flags_cannot_reenable_code_in_intuitive():

@@ -1,6 +1,6 @@
 # Install the separately versioned shared runtime from your authorized checkout:
 # python -m pip install -e '/path/to/robot-rollout[sim]'
-# robot-rollout v0.6.0 commit: 1f572ee43776423f89c28c8593583dab64f00a2e
+# robot-rollout v0.6.1 commit: d18604b0bff93f137907ca4d6215e2a2faee08ac
 # Slime's Sample/harness imports require CPU torch even for rollout-only evaluation.
 aiohttp>=3.11,<4
 httpx>=0.28,<1

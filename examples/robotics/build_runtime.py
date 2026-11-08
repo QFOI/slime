@@ -13,7 +13,7 @@ import tarfile
 import tempfile
 from pathlib import Path
 
-ROBOT_ROLLOUT_COMMIT = "1f572ee43776423f89c28c8593583dab64f00a2e"
+ROBOT_ROLLOUT_COMMIT = "d18604b0bff93f137907ca4d6215e2a2faee08ac"
 
 
 def main():

@@ -53,7 +53,7 @@ YAM 外部适配器不随仓库分发。设备锁在打开 SDK 前获取，忙�
 | Claude Code | 官方 CLI `2.1.296`；直接使用 `slime.agent.harness.ClaudeCodeHarness` |
 | DeepSeek Harness / ACP | 官方 `0.1.0-rc.6`，Node `22.23.2` |
 | Codex | 官方 CLI `0.166.0`；直接使用 `slime.agent.harness.CodexHarness` |
-| 共享机器人 runtime | QFOI/robot-rollout v0.6.0（精确 commit 见 build_runtime.py） |
+| 共享机器人 runtime | QFOI/robot-rollout v0.6.1（精确 commit 见 build_runtime.py） |
 | 仿真 | robosuite `1.5.2` / MuJoCo `3.3.0`，CPU OSMesa |
 | Harbor 格式验证 | 官方 Harbor `0.25.0`，源码 `ac533ec72bc506c8a6bf6f296ba6ab80707fad89` |
 
@@ -99,18 +99,18 @@ python -m examples.robotics rollout examples/robotics/configs/robotics.yaml
 `runtime.prompt` 提供补充 user prompt 和有序 `system_parts` 文本/文件/变量。完整 user prompt 是 Harbor `instruction.md` + user 补充；完整 system prompt 是当前模式的控制契约 + 用户 system/append 部分。CLI 默认的编码人格被替换；DSH 的 PTC SDK 和必要工具机制说明仍保留。
 
 控制契约的唯一运行时来源是共享包 `robot_rollout/resources/*-system.md`。
-本目录 `prompts/` 保留旧版文本，供已有引用兼容；修改它们不会改变运行中的 prompt。
+本目录 `prompts/` 保留兼容文本；修改它们不会改变运行中的 prompt。
 
 | 模式 | 真正提供的工具 | CC / DSH |
 |---|---|---|
-| intuitive | RGB observe、相对 XYZ + 轴角 move_to、gripper、最多三个物理动作的 literal batch_actions | 无内置代码工具；DSH native；结构化 batch 不执行代码 |
-| expert | 上述工具 + RGB-D artifacts、关节/模型、像素测量、IK/规划、run_python 等 17 个工具 | CC 调用受隔离的 Python 工具；DSH PTC + 同一 Python 工具 |
+| intuitive | RGB observe、相对 XYZ + 轴角 move_to、gripper | 无 Python/shell 工具；DSH native/PTC 独立配置 |
+| expert | 上述工具 + RGB-D artifacts、关节/模型、像素测量、IK/规划、run_python 等 16 个工具 | CC 调用受隔离的 Python 工具；DSH PTC + 同一 Python 工具 |
 
 两种模式均关闭 subagent / teams，物理动作串行；工具权限由服务端实现，不能只靠 prompt 限制。专家 Python 在机器人服务侧使用 Bubblewrap，只读公开传感器 artifacts，通过有预算的 SDK 调用机器人；CLI 本身在独立 Docker 容器内。DSH 的 PTC worker 不是独立安全沙箱，其文件视野受 CLI 容器边界限制。
 
-自定义工具沿用 `runtime.tools.servers`（或 `runtime.mcp_servers`），支持 HTTP 和 stdio MCP，只挂载到 expert 模式。`robot` 名称由任务拥有，不允许覆盖。额外 stdio server 的程序需要预装到 CLI 镜像；HTTP 地址需要容器可达。intuitive 模式始终只提供四个固定机器人工具。
+自定义工具沿用 `runtime.tools.servers`（或 `runtime.mcp_servers`），支持 HTTP 和 stdio MCP，只挂载到 expert 模式。`robot` 名称由任务拥有，不允许覆盖。额外 stdio server 的程序需要预装到 CLI 镜像；HTTP 地址需要容器可达。intuitive 模式始终只提供三个固定机器人工具。
 
-可调整的 CC 项：`max_turns`、`max_output_tokens`、`context_window`、`thinking_budget`、`effort`、`max_budget_usd`、`compaction.enabled/threshold_pct/max_compactions`。DSH 项沿用 `Dsh` schema：请求/输出预算、context、compaction、PTC compute/wall/heap/output 预算、启动/转录等待等。模式固定内置工具为空、MCP 来源、单 agent、DSH native/PTC 与串行动作；不允许用任意 CLI 参数/插件/setting hooks 绕过模式。共享请求总预算使用顶层 `max_model_requests`；DSH 另受自身 `dsh.max_model_requests` 限制，取更严格的一项。
+可调整的 CC 项：`max_turns`、`max_output_tokens`、`context_window`、`thinking_budget`、`effort`、`max_budget_usd`、`compaction.enabled/threshold_pct/max_compactions`。DSH 的 `runtime.dsh.tools_mode: native|ptc|both` 由用户选择，默认 ptc，控制模式不覆盖；PTC 是官方程序执行能力，开启时不属于完全无代码实验。其他 DSH 项沿用 `Dsh` schema：请求/输出预算、context、compaction、PTC compute/wall/heap/output 预算、启动/转录等待等。模式固定内置工具为空、MCP 来源、单 agent 与串行动作；不允许用任意 CLI 参数/插件/setting hooks 绕过模式。共享请求总预算使用顶层 `max_model_requests`；DSH 另受自身 `dsh.max_model_requests` 限制，取更严格的一项。
 
 完整字段和默认值见共享 runtime 的 [配置索引](https://github.com/QFOI/robot-rollout/blob/codex/unified-robot-engines/docs/CONFIG-FIELDS.md)、[CC 配置](https://github.com/QFOI/robot-rollout/blob/codex/unified-robot-engines/docs/CONFIGURATION.md)、[DSH 配置](https://github.com/QFOI/robot-rollout/blob/codex/unified-robot-engines/docs/DSH-CONFIGURATION.md)。本模块以上述模式约束为准，不能把共享 runtime 的所有可选能力都开启。CC 在禁用环境 settings 来源后显式加载本 episode 的受控 settings，压缩次数 hook 在预算耗尽时停止 CLI。DSH 没有 CC 的压缩次数上限，使用总请求/墙钟预算。
 

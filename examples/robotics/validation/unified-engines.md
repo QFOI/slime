@@ -1,5 +1,27 @@
 # Unified engines and native Codex — 2026-11-08
 
+## v0.6.1：移除机器人批量工具
+
+当前共享 runtime 固定为 `d18604b0bff93f137907ca4d6215e2a2faee08ac`。
+删除机器人批量工具的 schema、执行器、回执格式、Python 路由与活动模板引用。
+旧接口调用被拒绝，不会自动转换为动作。直觉模式只公开 observe/move_to/gripper，
+专家模式共 16 个工具。历史 reports/ 中的记录保留原样，不属于当前可运行示例。
+
+`runtime.dsh.tools_mode` 独立选择 native/ptc/both，默认 ptc；profile 不再覆盖它。
+PTC 映射到官方 DSH tools 插件与 worker，不新增机器人层的编排执行器。
+打开 PTC 的直觉模式没有 Python/shell/深度/关节工具，但允许 harness 程序编排，
+因此不能称为完全无代码实验。
+
+hy-stem 回归：robot-rollout 101 passed、52 skipped（可选 CLI/物理等测试需另行启用）；
+slime robotics/native harness/Responses/sandbox 112 passed、1 skipped（可选 Harbor）；
+单独启用的 MuJoCo + 官方 DSH PTC 测试 1 passed，在同一程序中调用 observe 和
+move_to，经独立物理评分通过并验证图片送达。九项修改文件规范检查通过。
+真实 CLI/MCP 矩阵 8 passed：CC、Codex、DSH-native、DSH-PTC 各覆盖直觉和
+专家模式，检查图像传输、动作去重及实际 PTC 子调用；模型端为确定性 fixture。
+没有运行真机、GPU 训练或生成 checkpoint；Docker 容量限制仍未解决。
+
+## v0.6.0：首次统一接入的历史记录
+
 共享 runtime 固定为 robot-rollout v0.6.0，提交
 `1f572ee43776423f89c28c8593583dab64f00a2e`，包含朋友 portable 分支
 `22f85a1fa97fdaffbaeecb39065055e3e633a90f`。Codex 0.166.0、CC 2.1.296、

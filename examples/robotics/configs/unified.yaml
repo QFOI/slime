@@ -22,6 +22,8 @@ runtime:
     system_parts:
       - text: "Use the current measured observations to complete the task."
     user: "Complete the task and verify the final physical state."
+  dsh:
+    tools_mode: ptc  # Harness setting, independent of intuitive/expert.
   codex:
     expected_version: 0.166.0
     reasoning_effort: medium
