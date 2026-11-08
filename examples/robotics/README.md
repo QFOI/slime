@@ -16,7 +16,7 @@ python -m examples.robotics validate examples/robotics/configs/unified.yaml
 python -m examples.robotics rollout examples/robotics/configs/unified.yaml
 ```
 
-该示例需要含 Codex 0.166.0 的 `slime-robotics:0.2` 镜像。构建时给
+该示例需要含 Codex 0.166.0 的 `slime-robotics:0.3` 镜像。构建时给
 `build_runtime.py` 增加 `--codex-runtime /path/to/linux-runtime`，该目录须包含
 `bin/codex` 及其同级资源目录。CC 固定 2.1.296，DSH 固定 0.1.0-rc.6。
 
@@ -54,7 +54,7 @@ YAM 外部适配器不随仓库分发。设备锁在打开 SDK 前获取，忙�
 | DeepSeek Harness / ACP | 官方 `0.1.0-rc.6`，Node `22.23.2` |
 | Codex | 官方 CLI `0.166.0`；直接使用 `slime.agent.harness.CodexHarness` |
 | 共享机器人 runtime | QFOI/robot-rollout v0.6.1（精确 commit 见 build_runtime.py） |
-| 仿真 | robosuite `1.5.2` / MuJoCo `3.3.0`，CPU OSMesa |
+| 仿真 | robosuite `1.5.2` / MuJoCo `4.0.0`（含版本限定的 robosuite 适配），CPU OSMesa |
 | Harbor 格式验证 | 官方 Harbor `0.25.0`，源码 `ac533ec72bc506c8a6bf6f296ba6ab80707fad89` |
 
 这个 slime 基线没有 DSH。[DeepSeekHarness](harness.py) 放在机器人示例中，遵循现有 harness 生命周期，使用 robot-rollout 已固定的官方 ACP host 和 PTC/MCP 图片插件；没有另写 agent loop。核心 `slime.agent.harness` 不依赖或导出这个私有集成。CC 增加可选的每 episode `HarnessContext.options`，避免并发修改全局环境；原 coding-agent 环境变量配置仍兼容。
@@ -64,6 +64,12 @@ Nexus embodied 的设计体现在四个边界：任务/环境/agent 分离，工
 ## 安装与运行
 
 Linux、Python 3.12、Docker、Bubblewrap、OSMesa。模型可在独立 GPU 机器上提供 SGLang `/v1` API；rollout 机器无需 GPU。robot-rollout 为私有依赖，团队需要该仓库的读取权限。
+
+当前共享 runtime 为 v0.7.0，仿真固定 MuJoCo 4.0.0 / robosuite 1.5.2，
+CLI/verifier 镜像为 `slime-robotics:0.3`。host 仿真环境与镜像必须一起升级，
+旧 `robot-physics/v1` 及没有 schema 的证据不兼容新版 verifier。建议在本地 SSD
+安装仿真环境与 CLI，并将 YAML 顶层 `session_python` 指向新环境；GPU 训练依赖
+保持独立。完整验收及范围见 [统一引擎验证](validation/unified-engines.md)。
 
 ```bash
 git clone git@github.com:QFOI/slime.git
@@ -103,7 +109,7 @@ python -m examples.robotics rollout examples/robotics/configs/robotics.yaml
 
 | 模式 | 真正提供的工具 | CC / DSH |
 |---|---|---|
-| intuitive | RGB observe、相对 XYZ + 轴角 move_to、gripper | 无 Python/shell 工具；DSH native/PTC 独立配置 |
+| intuitive | RGB observe、相对 XYZ + 轴角 move_to、gripper、基础 get_state/get_robot_model | 无 Python/shell 工具；DSH native/PTC 独立配置 |
 | expert | 上述工具 + RGB-D artifacts、关节/模型、像素测量、IK/规划、run_python 等 16 个工具 | CC 调用受隔离的 Python 工具；DSH PTC + 同一 Python 工具 |
 
 两种模式均关闭 subagent / teams，物理动作串行；工具权限由服务端实现，不能只靠 prompt 限制。专家 Python 在机器人服务侧使用 Bubblewrap，只读公开传感器 artifacts，通过有预算的 SDK 调用机器人；CLI 本身在独立 Docker 容器内。DSH 的 PTC worker 不是独立安全沙箱，其文件视野受 CLI 容器边界限制。
@@ -130,6 +136,12 @@ task/
 单回合私有模拟器进程提供带临时鉴权的 HTTP MCP；CLI 容器没有 host 文件挂载。agent 终止并销毁容器后，机器人进程停止，状态证据进入另一个无网络 verifier 容器。`reward.json` / `reward.txt` 遵循 Harbor 约定；缺失、非数值、NaN、超时视为基础设施失败，不能冒充有效的 0 分任务。模型正常停止但未完成任务则由验证器给 0 分。专家任务还要求成功 Python 程序确实加载测量深度。
 
 支持单步 Harbor 机器人任务；不是 Harbor 通用 Docker/Compose runner，也不声称能运行任意非机器人 Harbor 包。Harbor 原生工具可校验这些任务包；实际机器人服务启动和证据传递由本模块负责。
+
+v0.7 verifier 从 `robot-physics/v2` 的 11 个 20 Hz 物理样本重算真实 0.5 秒保持。
+Reach 要求位置误差 <1 cm、姿态误差 <0.05 rad 且低速；Lift 要求旋转后物体最低点
+离桌 ≥5 cm、双指垫受力、无外部支撑且低速。原生 Lift 高度 success 仅作为诊断。
+新分数不可与历史阈值分数直接混比。`verification.json` 保留原因和指标，
+`reward.json` 只包含 Harbor 接受的数值。NaN、旧 schema、时间/命令日志不一致报基础设施错误。
 
 当前执行器读取任务的 instruction、robot.json、agent/verifier timeout 和 tests。CLI 镜像由实验 `image` 统一指定；容器内存固定为 4 GiB、进程上限 256，尚未按 Harbor 的全部 environment 资源字段调度。
 

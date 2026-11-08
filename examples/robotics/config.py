@@ -30,7 +30,7 @@ class Experiment(BaseModel):
     )
     repeats: int = Field(default=1, gt=0)
     concurrency: int = Field(default=1, gt=0)
-    image: str = "slime-robotics:0.2"
+    image: str = "slime-robotics:0.3"
     session_python: str | None = None
     output_dir: str = "runs"
     startup_timeout_sec: float = Field(default=180, gt=0)

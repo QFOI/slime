@@ -1,5 +1,50 @@
 # Unified engines and native Codex — 2026-11-08
 
+## v0.7.0：MuJoCo 4、物理 verifier 与完整容器链路
+
+共享 runtime 固定为 `069de35b0cb7af874314fbb4b6152edd08a2cd2d`，
+CLI/verifier 镜像更新为 `slime-robotics:0.3`。实际物理栈为 MuJoCo 4.0.0 /
+robosuite 1.5.2；兼容适配仅修改 robosuite 的关节地址与控制器质量矩阵读取，
+保留官方 OSC 和关节控制算法，不修改 MuJoCo API。
+
+verifier 使用共享纯 Python `robot-physics/v2`：11 个 20 Hz 物理测量点覆盖
+至少 0.5 秒，重算位姿、速度、旋转盒体最低点、双指受力与外部支撑，并核对
+host 命令/观测日志。修复旧 10 点只跨 0.45 秒、夹爪其他碰撞体误算外部支撑、
+未完成动作可能沿用旧成功快照的问题。坏证据报基础设施错误，正常任务失败为 0 分。
+新版 Lift reward 与旧原生高度阈值不能直接混比。
+
+| 检查 | 结果 |
+| --- | --- |
+| hy-stem robot-rollout 全量 | 208 passed，4 skipped；149.38 s |
+| 独立 Newton 1.7 / Warp 1.19 与 Isaac Lab 3.0 官方运动学参考 | 4 passed；137.36 s，覆盖上述可选跳过项 |
+| slime robotics/native harness/Responses/sandbox | 120 passed，8 skipped；25.67 s，7 项 Docker 另行启用，1 项未装 Harbor |
+| 两任务 × 两种模式 × 三个 seed 的真实物理轨迹 | 12/12 成功，随后 12/12 错误姿态/松手落桌反例被拒绝 |
+| Docker 内 CC/DSH/Codex × intuitive/expert 的 Reach 链路 | 6/6 reward=1；真实 CLI、HTTP MCP、MuJoCo 4、独立无网络 verifier |
+| Codex 文件权限和 hook 执行 | 1/1；以 agent 身份读取 prompt/hooks，并实际执行 PreCompact |
+
+Docker 7 项分两轮最终有效结果覆盖：CC/DSH 直觉两项通过；随后 Codex 两模式、
+CC/DSH 专家及权限测试 5 passed（97.91 s）。完整容器测试定位并修复
+CodexHarness 在确保 agent 目录权限后又写入 root-owned 0600 prompt/hook 文件的问题；
+这三类文件现在明确归 agent 所有。早期仅 fake sandbox 的单测没有覆盖 Unix 文件权限。
+
+Reach 最终误差约 0.2993 mm / 0.0007158 rad；Lift 最低点离桌
+0.1191069–0.1192791 m，双指受力且无外部支撑。物理轨迹使用确定性参考策略，
+CLI 使用公开观察与本地确定性模型 API；不代表真实 LLM 成功率。
+
+共享 FS 的 Python/CLI/DSH_HOME 启动延迟曾导致超时；迁移到本地 SSD 后 DSH
+probe 2 passed / 3.25 s，全量 runtime 回归随后通过。新仿真解释器为
+`/root/.cache/robot-rollout/venv-0.7/bin/python`，已单独验证安装 wheel 的 Reach。
+
+完整报告和紧凑证据在共享 runtime 的 `docs/SIMULATION-UPGRADE-0.7.md` 与
+`reports/mujoco4-acceptance/`。hy-stem 原 Docker 磁盘已满，本次以独立临时 daemon
+完成镜像构建和测试；导出的 `slime-robotics-0.3.tar.gz` 位于
+`/apdcephfs_gy8/share_302736513/joysylin/robotic/scratch/robot-unified-1gfnse8a/`。
+镜像未 push registry，也未加载到原满盘 daemon。临时 daemon 验收后关闭并清理构建存储。
+
+Newton/Isaac Lab 不是可选物理 engine，仅比较官方运动学代码；没有验证其完整
+接触/渲染/GPU solver。此次未重跑 GPU optimizer 更新、未保存 checkpoint。
+以下 v0.6.x 段落保留历史版本结论，不能视为 v0.7 当前依赖或验收结果。
+
 ## v0.6.3：IK、运控与官方仿真实现审计
 
 当前共享 runtime 固定为 `f80c2c3c2ae85166b88d3ec7cf784d97eec13f69`。

@@ -98,7 +98,7 @@ class CodexHarness(BaseHarness):
                 raise ValueError("Codex options cannot override harness model routing")
             if options.get("system_prompt") is not None:
                 path = f"{ctx.workdir}/.harness/system.md"
-                await sb.write_file(path, options["system_prompt"])
+                await sb.write_file(path, options["system_prompt"], user="agent")
                 settings["model_instructions_file"] = path
             settings.setdefault("model_reasoning_effort", "medium")
             settings.setdefault("web_search", "disabled")
@@ -142,7 +142,7 @@ class CodexHarness(BaseHarness):
             timeout=60,
         )
         hook_path = "/tmp/slime-codex-compaction.py"
-        await sb.write_file(hook_path, Path(__file__).with_name("compaction.py"))
+        await sb.write_file(hook_path, Path(__file__).with_name("compaction.py"), user="agent")
         command = f"python3 {hook_path} {shlex.quote(ctx.workdir + '/.harness')} {limit} json"
         await sb.write_file(
             "/home/agent/.codex/hooks.json",
@@ -154,6 +154,7 @@ class CodexHarness(BaseHarness):
                     }
                 }
             ),
+            user="agent",
         )
 
     async def launch_and_wait(self, sb: Sandbox, ctx: HarnessContext, prompt: str, time_budget_sec: int) -> int:

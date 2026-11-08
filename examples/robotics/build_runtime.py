@@ -13,7 +13,7 @@ import tarfile
 import tempfile
 from pathlib import Path
 
-ROBOT_ROLLOUT_COMMIT = "f80c2c3c2ae85166b88d3ec7cf784d97eec13f69"
+ROBOT_ROLLOUT_COMMIT = "069de35b0cb7af874314fbb4b6152edd08a2cd2d"
 
 
 def main():
@@ -25,7 +25,7 @@ def main():
         required=True,
         help="Linux Codex 0.166.0 directory containing bin/codex and its sibling resources",
     )
-    parser.add_argument("--tag", default="slime-robotics:0.2")
+    parser.add_argument("--tag", default="slime-robotics:0.3")
     args = parser.parse_args()
     root = args.robot_rollout.resolve()
     revision = subprocess.check_output(
