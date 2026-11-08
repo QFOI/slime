@@ -37,3 +37,5 @@ Available expert capabilities and limits:
 - set_gripper commands width in meters; contact can prevent reaching width and yield partial. It does not regulate calibrated contact force. For an ordinary grasp, gripper close is appropriate and does not imply grasp success.
 
 For lift, use current sensor data to estimate grasp geometry, visually verify finger/object relationship after approach and closure, then lift and verify. For reach_pose, use the public target in task.goal_tcp_pose and verify both position and orientation. Any final success claim must be grounded in measured state and images.
+
+When IK is available, plan_motion checks every Cartesian waypoint, seeding each solve from the preceding solution. This does not check continuous-path or body collisions. For Panda arm_joints, duration_s is the interpolated trajectory duration; an additional one-second settling interval follows, reported separately in the receipt.

@@ -1,8 +1,34 @@
 # Unified engines and native Codex — 2026-11-08
 
+## v0.6.3：IK、运控与官方仿真实现审计
+
+当前共享 runtime 固定为 `f80c2c3c2ae85166b88d3ec7cf784d97eec13f69`。
+修复关节动作绕开 env.step 导致环境时钟不一致、积分后 TCP 派生状态刷新、
+控制器切换异常恢复；Cartesian 规划逐个检查离散路径点 IK。
+arm_joints 回执分别报告轨迹、额外 1 秒稳定阶段与总仿真时长。
+实际模拟器版本写入证据，并在创建环境前拒绝未经支持的依赖组合。
+
+当前执行组合保持 **robosuite 1.5.2 + MuJoCo 3.3.0**。隔离实测 MuJoCo 4.0.0
+在旧 robosuite 的 joint-type 判断失败，其 mj_fullM 签名也已变化，不能直接升级。
+Isaac Lab 3.0.0 使用 xyzw；工具接口保留 wxyz，数值对照显式转换。
+Newton 1.7.0 / Warp 1.17.0 在 CPU 导入同一 Panda MJCF，24 组 FK 最大差
+2.282e-6 m / 4.232e-7 rad；8 个 LM IK 目标在 Newton/MuJoCo 两侧复算通过。
+Isaac 官方 math/DLS 源码经过 SHA-256 校验，覆盖 1,024 组位姿与 8 个 IK 目标。
+
+hy-stem 完整 runtime 回归 **116 passed, 49 skipped**；后续独立新增 Newton
+专项 **2 passed**。slime robotics/native harness/Responses/sandbox
+**112 passed, 1 skipped**。最终 schema/prompt 定向重跑 runtime **24 passed,
+3 skipped**、slime contract **25 passed, 1 skipped**，属于重叠检查。
+完整版本证据、修复细节、参考算法参数及复现命令位于共享 runtime 的
+`docs/SIMULATION-AUDIT-2026-11-08.md`，并随上述提交保存。
+
+Newton/Isaac Lab 尚不是可选 engine；本轮没有验证其完整接触/渲染/GPU 栈。
+IK 可达性不代表连续路径无碰撞。没有启动新的 GPU 训练、构建 Docker 镜像、
+重跑 CLI 矩阵或保存 checkpoint；既有镜像需用新 pin 重建才包含此次修复。
+
 ## v0.6.2：直觉模式开放基础信息读取
 
-当前共享 runtime 固定为 `f13bdb2bf0193cbf0db63a825efc509004a73677`。
+该版本共享 runtime 固定为 `f13bdb2bf0193cbf0db63a825efc509004a73677`。
 直觉模式提供 observe、move_to、gripper、get_state、get_robot_model 五个工具。
 get_state 读取实测 TCP、夹爪、controller 和 timestamp；get_robot_model 提供
 基础坐标系、TCP、单位、末端限幅与 RGB 相机名称。它们不拍照、不刷新
