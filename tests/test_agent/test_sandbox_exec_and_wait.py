@@ -35,7 +35,7 @@ NUM_GPUS = 0
 
 
 _POLL_RE = re.compile(r"test -f (\S+) && cat \1")
-_SPAWN_RE = re.compile(r"mkdir (\S+) 2>/dev/null \|\| \{ .*? \}; (.*)$")
+_SPAWN_RE = re.compile(r"mkdir (\S+) 2>/dev/null \|\| .*; (setsid bash .*)$")
 _LAUNCH_RE = re.compile(r"setsid bash (\S+) ")
 _TAIL_RE = re.compile(r"tail -c \d+ (\S+)")
 

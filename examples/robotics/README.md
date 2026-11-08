@@ -123,3 +123,27 @@ python -m tests.test_robotics.boundaries
 ```
 
 smoke 使用真实固定版本 CLI、真实 HTTP MCP、真实 MuJoCo 与独立 verifier，但模型端是读取公开目标/测量位姿的确定性协议测试服务。它验证集成和图片传输，不能当作真实 LLM 能力评测。真实模型使用同一 YAML rollout 命令。
+
+## PR 整理与复查（2026-11-08）
+
+对照 `CONTRIBUTING.md`、`.pre-commit-config.yaml` 和生成的 PR CI 配置检查了本分支。
+两项通用修复已分别拆到基于 upstream `79aa41a8` 的独立分支，每个分支只改两个文件：
+
+| 分支 | 修复 | CPU 验证 |
+|---|---|---|
+| [codex/fix-vl-cp1-indices](https://github.com/QFOI/slime/tree/codex/fix-vl-cp1-indices) | CP=1 时保留奇数长度 packed sequence 的全部 token | 12 passed |
+| [codex/fix-agent-launch-guard](https://github.com/QFOI/slime/tree/codex/fix-agent-launch-guard) | chmod 或创建启动锁失败时立即报错，保留重试去重 | 7 passed |
+
+新增回归用例在未修复的 upstream 上能复现失败。上述分支不包含机器人应用、私有 runtime、
+实验记录或依赖升级；是否接收仍由上游维护者评审。本应用分支保留已验证的 `540ea919` 训练基线，
+没有顺带升级 Megatron。
+
+本轮完整 `pre-commit run --all-files` 的九项检查全部通过；Python 3.10 的相关核心回归
+45 passed，Linux Python 3.12 的 agent/robotics/Qwen VL 联合回归 302 passed、2 skipped。
+将 CC 配置测试移入核心 CI 后，相关 harness 测试另跑 25 passed。机器人测试已声明
+`NUM_GPUS = 0` 并支持 CI 的直接脚本入口；缺少私有 runtime 时明确跳过，不能将跳过当作集成通过。
+
+本轮另尝试真实 CLI 的 CC/DSH × intuitive/expert 四组合复测，均在启动前被 Docker
+文件系统无可用空间阻塞；agent 用户创建目录报 `No space left on device`，没有有效评分。
+因此本轮没有新增真实 CLI 成功结论，也没有重跑 GPU 训练或生成 checkpoint。历史 GPU 与 CLI
+验收结果的范围仍以各自报告为准。
