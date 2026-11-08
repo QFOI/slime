@@ -105,7 +105,13 @@ def test_profile_is_enforced_by_tools_and_prompt(agent, profile):
     assert cfg.claude.multiagent.enabled is False
     assert cfg.dsh.tools_mode == experiment.runtime.dsh.tools_mode
     if profile == "intuitive":
-        assert len(cfg.claude.allowed_tools) == 3
+        assert set(cfg.claude.allowed_tools) == {
+            "mcp__robot__observe",
+            "mcp__robot__move_to",
+            "mcp__robot__gripper",
+            "mcp__robot__get_robot_model",
+            "mcp__robot__get_state",
+        }
         assert "Do not use Python, shell" in cfg.prompt.system
     else:
         assert "mcp__robot__run_python" in cfg.claude.allowed_tools

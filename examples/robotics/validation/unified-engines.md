@@ -1,8 +1,26 @@
 # Unified engines and native Codex — 2026-11-08
 
+## v0.6.2：直觉模式开放基础信息读取
+
+当前共享 runtime 固定为 `f13bdb2bf0193cbf0db63a825efc509004a73677`。
+直觉模式提供 observe、move_to、gripper、get_state、get_robot_model 五个工具。
+get_state 读取实测 TCP、夹爪、controller 和 timestamp；get_robot_model 提供
+基础坐标系、TCP、单位、末端限幅与 RGB 相机名称。它们不拍照、不刷新
+observation_id、不扣物理动作预算，不需要普通驱动实现 expert public_model。
+关节、URDF、深度标定等请求在直觉模式返回 unavailable；observe 使用相同过滤。
+专家模式仍为 16 工具，模型 artifact 和标定返回保持原样。PTC 仍独立配置。
+
+hy-stem 本轮 CPU 回归：共享 runtime **104 passed, 52 skipped**；
+slime robotics/native harness/Responses/sandbox **112 passed, 1 skipped**。
+单独启用真实 CLI/MCP 矩阵 **8 passed**：CC 2.1.296、Codex 0.166.0、
+DSH 0.1.0-rc.6 native/PTC 各覆盖两种模式。每组实际读取两个 getter 后执行
+位姿、去重重试、夹爪与观察；模型端为确定性 API，驱动为数值 fixture。
+工具权限、信息边界与读操作副作用有回归覆盖。没有新建 Docker 镜像、
+运行真机/GPU 训练或生成 checkpoint；这些结果不表示 LLM 任务成功率。
+
 ## v0.6.1：移除机器人批量工具
 
-当前共享 runtime 固定为 `d18604b0bff93f137907ca4d6215e2a2faee08ac`。
+该版本共享 runtime 固定为 `d18604b0bff93f137907ca4d6215e2a2faee08ac`。
 删除机器人批量工具的 schema、执行器、回执格式、Python 路由与活动模板引用。
 旧接口调用被拒绝，不会自动转换为动作。直觉模式只公开 observe/move_to/gripper，
 专家模式共 16 个工具。历史 reports/ 中的记录保留原样，不属于当前可运行示例。

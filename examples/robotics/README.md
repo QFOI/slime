@@ -108,7 +108,7 @@ python -m examples.robotics rollout examples/robotics/configs/robotics.yaml
 
 两种模式均关闭 subagent / teams，物理动作串行；工具权限由服务端实现，不能只靠 prompt 限制。专家 Python 在机器人服务侧使用 Bubblewrap，只读公开传感器 artifacts，通过有预算的 SDK 调用机器人；CLI 本身在独立 Docker 容器内。DSH 的 PTC worker 不是独立安全沙箱，其文件视野受 CLI 容器边界限制。
 
-自定义工具沿用 `runtime.tools.servers`（或 `runtime.mcp_servers`），支持 HTTP 和 stdio MCP，只挂载到 expert 模式。`robot` 名称由任务拥有，不允许覆盖。额外 stdio server 的程序需要预装到 CLI 镜像；HTTP 地址需要容器可达。intuitive 模式始终只提供三个固定机器人工具。
+自定义工具沿用 `runtime.tools.servers`（或 `runtime.mcp_servers`），支持 HTTP 和 stdio MCP，只挂载到 expert 模式。`robot` 名称由任务拥有，不允许覆盖。额外 stdio server 的程序需要预装到 CLI 镜像；HTTP 地址需要容器可达。intuitive 模式提供五个固定机器人工具：observe、move_to、gripper、get_state、get_robot_model。两个 getter 只读实测末端/夹爪状态及坐标系、TCP、限幅、相机名称；关节、深度标定与运动学信息仍由 expert 提供。读取不拍照、不刷新 observation_id、不扣动作预算。
 
 可调整的 CC 项：`max_turns`、`max_output_tokens`、`context_window`、`thinking_budget`、`effort`、`max_budget_usd`、`compaction.enabled/threshold_pct/max_compactions`。DSH 的 `runtime.dsh.tools_mode: native|ptc|both` 由用户选择，默认 ptc，控制模式不覆盖；PTC 是官方程序执行能力，开启时不属于完全无代码实验。其他 DSH 项沿用 `Dsh` schema：请求/输出预算、context、compaction、PTC compute/wall/heap/output 预算、启动/转录等待等。模式固定内置工具为空、MCP 来源、单 agent 与串行动作；不允许用任意 CLI 参数/插件/setting hooks 绕过模式。共享请求总预算使用顶层 `max_model_requests`；DSH 另受自身 `dsh.max_model_requests` 限制，取更严格的一项。
 
