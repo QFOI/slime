@@ -40,6 +40,7 @@ async def generate(args, sample: Sample, sampling_params: dict, evaluation: bool
                 setattr(cfg.runtime.backend.sampling, name, value)
     if sampling_params.get("max_new_tokens"):
         cfg.runtime.claude.max_output_tokens = cfg.runtime.dsh.max_output_tokens = sampling_params["max_new_tokens"]
+        cfg.runtime.codex.max_output_tokens = sampling_params["max_new_tokens"]
     if cfg.training.enabled:
         from .training import TrainingGateway
 
@@ -47,6 +48,11 @@ async def generate(args, sample: Sample, sampling_params: dict, evaluation: bool
         # during training uses the same current actor, tools and verifier.
         cfg.runtime.model, cfg.runtime.models = None, {}
         cfg.runtime.backend.model = "slime-actor"
+        if agent == "codex":
+            window = min(cfg.runtime.codex.context_window, args.rollout_max_context_len)
+            ratio = cfg.runtime.codex.compact_token_limit / cfg.runtime.codex.context_window
+            cfg.runtime.codex.context_window = window
+            cfg.runtime.codex.compact_token_limit = max(1, int(window * min(ratio, 0.95)))
         gateway = TrainingGateway(args, cfg, agent, sampling_params, template_kwargs=sample.apply_chat_template_kwargs)
         result = await run_episode(cfg, task, agent=agent, profile=profile, model_gateway=gateway)
         if not evaluation:

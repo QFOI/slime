@@ -1,6 +1,13 @@
 # Robotics training integration
 
-原迁移仅支持评测。现在增加 CC / DSH → slime SGLang actor → 多模态 `Sample` → slime `BatchBuilder` / GRPO 的训练接入，保留原外部 API 评测行为。
+支持 CC / DSH / Codex → slime SGLang actor → 多模态 `Sample` → slime `BatchBuilder` / GRPO 的训练接入，保留外部 API 评测行为。
+
+Codex 使用 slime 原生 `CodexHarness` 和 `ResponsesAdapter`，配置见
+[training-codex.yaml](configs/training-codex.yaml)。设定
+`ROBOT_TRAIN_CONFIG="$PWD/examples/robotics/configs/training-codex.yaml"` 后使用同一个
+`train.sh`。它保留独立的原始采样 token/logprob、图片和 loss mask；没有从 API 文本重建训练目标。
+此新增接入已做 CPU 协议测试，尚未完成 Codex 的实际 GPU optimizer 更新；下述历史
+GPU 结果仅覆盖当时的 CC/DSH，不能作为 Codex 的 GPU 验收。
 
 **已在两张 H20 上完成真实 GPU 训练与 checkpoint 恢复。** 使用预训练 Qwen3.5-0.8B，在 Panda Reach 上完成 CC/DSH × intuitive/expert 共 8 次 Megatron optimizer 更新（首次 4 次、恢复后 4 次），包含图像训练、权重同步、三轮周期评测和 checkpoint 保存。详细版本与数据见 [GPU validation](validation/gpu-training/README.md)。
 
@@ -15,7 +22,7 @@
 | `training.enabled: false`（默认） | `runtime.models/backend` 外部 API | 仅 eval；占位 token 的 loss mask=0，`remove_sample=True` |
 | `training.enabled: true` | slime 的 `hf_checkpoint`、`sglang_router_ip/port` | train 返回真实 tokens/logprobs、image tensors、reward；eval 使用同一当前 actor |
 
-训练时不使用 Gemini/Anthropic/OpenAI 外部账号，不从 API 文本重新分词来冒充采样 token。CC 仍使用 Anthropic Messages 协议，DSH 仍使用 OpenAI Chat Completions 协议；新 adapter 将两者接到 SGLang 原生 `/generate`。agent、工具、独立模拟器、冻结和 verifier 流程与评测相同。
+训练时不使用 Gemini/Anthropic/OpenAI 外部账号，不从 API 文本重新分词来冒充采样 token。CC 使用 Anthropic Messages 协议，DSH 使用 Chat Completions 协议，Codex 使用 Responses 协议；对应 adapter 都接到 SGLang 原生 `/generate`。agent、工具、独立 engine、冻结和 verifier 流程与评测相同。
 
 ## 数据如何进入训练
 
@@ -62,7 +69,7 @@
 
 历史 9B 保存测试中，NCCL optimizer 汇总额外申请约 14.6 GiB 显存并 OOM；另用 `--distrib-optim-fully-reshardable-mem-efficient` 转到 CPU/Gloo，保存期间训练容器的主机内存快照达到 489.5 GiB（不是峰值测量）。最终按用户要求停止，取消 checkpoint 验收。这两个保存路径都不由当前 launcher 默认触发。
 
-在已安装 slime GPU 训练依赖的 Linux 环境运行。不要在 GPU 训练环境照搬评测 README 的 CPU torch 安装命令。依赖沿用 slime 的 Megatron/SGLang/CUDA 组合，另安装固定 robot-rollout runtime、OSMesa、Bubblewrap，并准备 `slime-robotics:0.1` Docker 镜像。运行机器人会话的 Ray worker 必须能够启动 Docker、访问任务目录和相同 HF processor。
+在已安装 slime GPU 训练依赖的 Linux 环境运行。不要在 GPU 训练环境照搬评测 README 的 CPU torch 安装命令。依赖沿用 slime 的 Megatron/SGLang/CUDA 组合，另安装固定 robot-rollout runtime、OSMesa、Bubblewrap，并准备 `slime-robotics:0.2` Docker 镜像。运行机器人会话的 Ray worker 必须能够启动 Docker、访问任务目录和相同 HF processor。
 
 本 fork 的根 `docker/Dockerfile` 默认 SGLang image 为 `v0.5.21`，Megatron 源码为 `4b4acac9a1d28ea6829c8d4f566d75698a21249d`，并应用 slime 自带补丁。应以这套 GPU runtime 为起点。CPU 验证环境安装的 SGLang `0.5.9` 只用于调用官方 tool parser，**不是 GPU 训练依赖锁**；预检只检查基础资源/文件/包存在性，不能替代 GPU runtime ABI 与模型兼容验证。
 

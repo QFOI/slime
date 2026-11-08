@@ -90,7 +90,7 @@ def test_harbor_reward_formats(tmp_path):
     assert read_reward(tmp_path) == {"reward": 1, "physical_success": 1}
 
 
-@pytest.mark.parametrize("agent", ["cc", "dsh"])
+@pytest.mark.parametrize("agent", ["cc", "dsh", "codex"])
 @pytest.mark.parametrize("profile", ["intuitive", "expert"])
 def test_profile_is_enforced_by_tools_and_prompt(agent, profile):
     experiment = load_experiment(ROOT / "configs/robotics.yaml")

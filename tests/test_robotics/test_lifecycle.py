@@ -48,7 +48,8 @@ def test_interrupt_freezes_before_teardown(monkeypatch, tmp_path, failure):
         events.append("freeze")
 
     @asynccontextmanager
-    async def session(*_args):
+    async def session(*_args, **kwargs):
+        assert kwargs == {}
         assert _args[-1] == cfg.session_python
         try:
             yield {"type": "http", "url": "http://localhost:1/mcp"}, freeze
@@ -92,9 +93,8 @@ def test_interrupt_freezes_before_teardown(monkeypatch, tmp_path, failure):
         ("cc", kind)
         for kind in ("error_max_turns", "error_max_budget_usd", "blocking_limit", "error_during_execution", "success")
     ]
-    + [
-        ("dsh", kind) for kind in ("model_request_limit", "timeout", "max-tokens", "error_during_execution", "success")
-    ],
+    + [("dsh", kind) for kind in ("model_request_limit", "timeout", "max-tokens", "error_during_execution", "success")]
+    + [("codex", "success"), ("codex", "error_during_execution")],
 )
 def test_terminal_budget_preserves_independent_scoring(monkeypatch, tmp_path, agent, subtype):
     cfg = load_experiment(ROOT / "configs/robotics.yaml")
@@ -103,11 +103,19 @@ def test_terminal_budget_preserves_independent_scoring(monkeypatch, tmp_path, ag
     freeze = AsyncMock()
 
     @asynccontextmanager
-    async def session(*_args):
+    async def session(*_args, **kwargs):
+        assert kwargs == ({"content_only": True} if agent == "codex" else {})
         yield {"type": "http", "url": "http://localhost:1/mcp"}, freeze
 
     async def copy_out(_source, target):
         target.mkdir(parents=True)
+        if agent == "codex":
+            events = [
+                {"type": "item.completed", "item": {"type": "agent_message", "text": "done"}},
+                {"type": "turn.completed" if subtype == "success" else "turn.failed"},
+            ]
+            (target / "trajectory.jsonl").write_text("\n".join(json.dumps(e) for e in events))
+            return
         if agent == "dsh":
             event = {"status": subtype, "exit_code": 0, "final_text": "done"}
             if subtype == "max-tokens":
@@ -127,13 +135,20 @@ def test_terminal_budget_preserves_independent_scoring(monkeypatch, tmp_path, ag
     @asynccontextmanager
     async def sandbox(*_args):
         sb = AsyncMock()
-        sb.exec.return_value = (0, cfg.runtime.claude.expected_version, "")
+        version = cfg.runtime.codex.expected_version if agent == "codex" else cfg.runtime.claude.expected_version
+        sb.exec.return_value = (0, version, "")
         sb.copy_out.side_effect = copy_out
         yield sb
 
     @asynccontextmanager
     async def gateway(*_args, **_kwargs):
-        yield SimpleNamespace(token="test", url="http://localhost:2", requests=8, limit_reached=False)
+        yield SimpleNamespace(
+            token="test",
+            url="http://localhost:2",
+            requests=8,
+            limit_reached=False,
+            error=lambda status, message: {"status": status, "error": message},
+        )
 
     async def verify(*_args):
         freeze.assert_awaited_once()
@@ -143,10 +158,14 @@ def test_terminal_budget_preserves_independent_scoring(monkeypatch, tmp_path, ag
     monkeypatch.setattr(runner, "robot_session", session)
     monkeypatch.setattr(runner, "DockerSandbox", sandbox)
     monkeypatch.setattr(runner, "Gateway", gateway)
+    if agent == "codex":
+        from examples.robotics import responses
+
+        monkeypatch.setattr(responses, "ResponsesGateway", gateway)
     monkeypatch.setattr(runner, "verify", verifier)
     monkeypatch.setattr(
         runner,
-        "ClaudeCodeHarness" if agent == "cc" else "DeepSeekHarness",
+        {"cc": "ClaudeCodeHarness", "dsh": "DeepSeekHarness", "codex": "CodexHarness"}[agent],
         lambda: SimpleNamespace(
             run=AsyncMock(return_value=0 if subtype == "success" else 1),
             collect_metrics=AsyncMock(return_value={"completed": subtype == "success"}),

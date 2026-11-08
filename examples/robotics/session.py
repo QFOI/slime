@@ -6,7 +6,6 @@ import argparse
 import asyncio
 import base64
 import contextlib
-import importlib
 import json
 import secrets
 import sys
@@ -18,19 +17,21 @@ async def serve(config: dict, port: int, token: str):
     from mcp.server import Server
     from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
     from mcp.types import CallToolResult, ImageContent, TextContent, Tool
+    from robot_rollout.engines import create_engine
     from robot_rollout.robot_control import RobotControl
     from starlette.applications import Starlette
     from starlette.routing import Route
 
-    module, factory = config["robot"]["driver"].split(":", 1)
     with contextlib.redirect_stdout(sys.stderr):
-        driver = getattr(importlib.import_module(module), factory)(
-            task=config["robot"]["task"], seed=config["robot"]["seed"]
-        )
+        driver = create_engine(config.get("engine") or config["robot"], config["directory"])
     control = RobotControl(driver, Path(config["directory"]), config["profile"], config["robot"]["command_budget"])
     # A model that stops without observing is a valid failed attempt, not a
     # missing-evidence infrastructure error. This frame is private until observe.
-    control.snapshot()
+    try:
+        control.snapshot()
+    except BaseException:
+        driver.close()
+        raise
     server = Server("slime-robotics")
     lock = asyncio.Lock()
 
@@ -42,8 +43,8 @@ async def serve(config: dict, port: int, token: str):
     async def call_tool(name, arguments):
         async with lock:
             try:
-                # MuJoCo's render context stays on its creating thread.
-                reply = control.dispatch(name, arguments)
+                # Engine methods always run on their SDK/render owner thread.
+                reply = await asyncio.to_thread(control.dispatch, name, arguments)
                 content = [TextContent(type="text", text=json.dumps(reply.data, allow_nan=False))]
                 for frame in reply.images:
                     content.extend(
@@ -59,7 +60,9 @@ async def serve(config: dict, port: int, token: str):
                         ]
                     )
                 return CallToolResult(
-                    content=content, structuredContent=reply.data, isError=reply.data.get("status") == "error"
+                    content=content,
+                    structuredContent=None if config.get("content_only") else reply.data,
+                    isError=reply.data.get("status") == "error",
                 )
             except Exception as exc:
                 control.log("tool_error", {"tool": name, "error": str(exc)})
@@ -68,6 +71,14 @@ async def serve(config: dict, port: int, token: str):
                 )
 
     manager = StreamableHTTPSessionManager(app=server, json_response=True, stateless=True)
+
+    async def stop(request):
+        from starlette.responses import JSONResponse
+
+        if not secrets.compare_digest(request.headers.get("authorization", ""), "Bearer " + token):
+            return JSONResponse({}, status_code=401)
+        driver.request_stop()
+        return JSONResponse({"status": "stop_requested", "motion_stopped_verified": False})
 
     class MCPEndpoint:
         async def __call__(self, scope, receive, send):
@@ -88,7 +99,11 @@ async def serve(config: dict, port: int, token: str):
             driver.close()
 
     app = Starlette(
-        routes=[Route("/mcp", endpoint=MCPEndpoint(), methods=["GET", "POST", "DELETE"])], lifespan=lifespan
+        routes=[
+            Route("/mcp", endpoint=MCPEndpoint(), methods=["GET", "POST", "DELETE"]),
+            Route("/stop", endpoint=stop, methods=["POST"]),
+        ],
+        lifespan=lifespan,
     )
     await uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning")).serve()
 

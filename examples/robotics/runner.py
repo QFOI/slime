@@ -19,21 +19,29 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import aiohttp
-
 from robot_rollout.bridge import Gateway
 from robot_rollout.trace import Trace, write_json
 
-from slime.agent.harness import ClaudeCodeHarness
+from slime.agent.harness import ClaudeCodeHarness, CodexHarness
 from slime.agent.sandbox import EXIT_TIME_BUDGET_EXCEEDED
 
-from .config import Experiment, cc_options, episode_config
+from .config import Experiment, cc_options, codex_options, episode_config
 from .harness import DeepSeekHarness
 from .sandbox import DockerSandbox, docker
 from .task import HarborTask, read_reward
 
 
 @asynccontextmanager
-async def robot_session(task: HarborTask, profile: str, directory: Path, timeout: float, python: str | None = None):
+async def robot_session(
+    task: HarborTask,
+    profile: str,
+    directory: Path,
+    timeout: float,
+    python: str | None = None,
+    *,
+    engine=None,
+    content_only=False,
+):
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
@@ -43,13 +51,30 @@ async def robot_session(task: HarborTask, profile: str, directory: Path, timeout
         "profile": profile,
         "directory": str(directory / "robot"),
         "token": token,
+        "content_only": content_only,
     }
+    if engine is not None:
+        spec["engine"] = {
+            **engine.model_dump(),
+            "task": task.robot.task,
+            "seed": task.robot.seed,
+            "command_budget": task.robot.command_budget,
+        }
     write_json(directory / "session.json", spec)
     env = {**os.environ, "MUJOCO_GL": "osmesa", "PYOPENGL_PLATFORM": "osmesa", "NUMBA_DISABLE_JIT": "1"}
     process = None
 
     async def freeze():
         if process and process.returncode is None:
+            # Stop is independent of the MCP action lock and can interrupt an SDK call.
+            try:
+                async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=3)) as client:
+                    async with client.post(
+                        f"http://127.0.0.1:{port}/stop", headers={"Authorization": "Bearer " + token}
+                    ) as response:
+                        response.raise_for_status()
+            except (aiohttp.ClientError, TimeoutError):
+                pass
             try:
                 os.killpg(process.pid, signal.SIGTERM)
             except ProcessLookupError:
@@ -136,6 +161,23 @@ def cc_result(path: Path) -> dict:
     return results[-1]
 
 
+def codex_result(path: Path) -> dict:
+    final, completed, failed = "", False, False
+    for line in path.read_text().splitlines():
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        completed |= event.get("type") == "turn.completed"
+        failed |= event.get("type") in {"error", "turn.failed"}
+        item = event.get("item", {})
+        if event.get("type") == "item.completed" and item.get("type") == "agent_message":
+            final = item.get("text", "")
+    if not completed or failed:
+        raise RuntimeError("Codex did not produce a successful completed turn")
+    return {"result": final}
+
+
 async def run_episode(
     experiment: Experiment, task: HarborTask, *, agent: str, profile: str, model_gateway=None
 ) -> dict:
@@ -149,22 +191,41 @@ async def run_episode(
         "task_digest": task.digest,
         "agent": agent,
         "profile": profile,
+        "engine": experiment.engine.kind if experiment.engine else "robosuite",
         "status": "starting",
         "run_dir": str(directory),
     }
     try:
         async with robot_session(
-            task, profile, directory, experiment.startup_timeout_sec, experiment.session_python
+            task,
+            profile,
+            directory,
+            experiment.startup_timeout_sec,
+            experiment.session_python,
+            **({"engine": experiment.engine} if experiment.engine else {}),
+            **({"content_only": True} if agent == "codex" else {}),
         ) as (mcp, freeze):
             cfg = episode_config(experiment, agent=agent, profile=profile, instruction=task.instruction, mcp=mcp)
-            limit = (
-                min(experiment.max_model_requests, cfg.dsh.max_model_requests)
-                if agent == "dsh"
-                else experiment.max_model_requests
+            limit = min(
+                experiment.max_model_requests,
+                {"dsh": cfg.dsh.max_model_requests, "codex": cfg.codex.max_model_requests}.get(
+                    agent, experiment.max_model_requests
+                ),
             )
-            max_output = cfg.claude.max_output_tokens if agent == "cc" else cfg.dsh.max_output_tokens
+            max_output = {"cc": cfg.claude, "dsh": cfg.dsh, "codex": cfg.codex}[agent].max_output_tokens
             trace = Trace(directory / "api.jsonl", [], cfg.run.api_trace)
-            gateway_context = model_gateway or Gateway(cfg.backend, trace, max_output=max_output, request_limit=limit)
+            gateway_cls = Gateway
+            if agent == "codex" and model_gateway is None:
+                from .responses import ResponsesGateway
+
+                gateway_cls = ResponsesGateway
+            gateway_context = model_gateway or gateway_cls(
+                cfg.backend,
+                trace,
+                max_output=max_output,
+                request_limit=limit,
+                **({"servers": cfg.mcp_servers} if agent == "codex" else {}),
+            )
             async with gateway_context as gateway:
                 async with DockerSandbox(experiment.image) as sb:
                     await sb.exec("mkdir -p /workspace/.harness", check=True)
@@ -178,6 +239,12 @@ async def run_episode(
                         )
                         await sb.write_file("/workspace/.harness/system.md", cfg.prompt.system)
                         harness, options = ClaudeCodeHarness(), cc_options(cfg)
+                    elif agent == "codex":
+                        _, version, _ = await sb.exec("codex --version", check=True)
+                        if cfg.codex.expected_version and version.strip().split()[-1] != cfg.codex.expected_version:
+                            raise RuntimeError(f"Codex version mismatch: expected {cfg.codex.expected_version}")
+                        result["codex_version"] = version.strip()
+                        harness, options = CodexHarness(), codex_options(cfg)
                     else:
                         harness, options = DeepSeekHarness(), {"config": cfg.model_dump()}
                     budget = min(task.timeout("agent"), cfg.run.timeout_sec)
@@ -202,8 +269,11 @@ async def run_episode(
                     metrics = await harness.collect_metrics(sb, workdir="/workspace")
                     result.update(agent_exit_code=exit_code, agent_metrics=metrics, model_requests=gateway.requests)
                     await sb.copy_out("/workspace/.harness", directory / "agent")
-                    if getattr(gateway, "error", None):
-                        raise RuntimeError(gateway.error)
+                    gateway_error = getattr(gateway, "error", None)
+                    # External Gateway.error is an HTTP response helper; only
+                    # the training gateway's recorded error string is a failure.
+                    if isinstance(gateway_error, str) and gateway_error:
+                        raise RuntimeError(gateway_error)
                     budget_exhausted = (
                         exit_code == EXIT_TIME_BUDGET_EXCEEDED
                         or gateway.limit_reached
@@ -229,6 +299,8 @@ async def run_episode(
                         raise RuntimeError(f"Agent execution failed with exit {exit_code}")
                     elif agent == "cc":
                         result["response"] = cc_final.get("result", "")
+                    elif agent == "codex":
+                        result["response"] = codex_result(directory / "agent/trajectory.jsonl")["result"]
                     elif not metrics.get("completed"):
                         raise RuntimeError("DSH did not persist a completed turn")
                     else:

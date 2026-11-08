@@ -6,7 +6,7 @@ repeats: 2
 concurrency: 2
 training:
   enabled: true
-image: slime-robotics:0.1
+image: slime-robotics:0.2
 max_model_requests: 16
 runtime:
   prompt:

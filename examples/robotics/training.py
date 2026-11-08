@@ -1,4 +1,4 @@
-"""CC/DSH → slime-managed SGLang → token-exact, image-bearing training Samples.
+"""CC/DSH/Codex → slime-managed SGLang → token-exact, image-bearing training Samples.
 
 Each model invocation is a separate Sample. This deliberately avoids merging
 re-rendered histories, compaction branches, or tensors from different views.
@@ -13,8 +13,9 @@ import secrets
 from functools import lru_cache
 
 from aiohttp import web
+from robot_rollout.codex_tools import restrict_tools
 
-from slime.agent.adapters import anthropic, openai
+from slime.agent.adapters import anthropic, openai, responses
 from slime.agent.adapters.common import Session, call_sglang_generate
 from slime.agent.parsing import parse_model_output
 from slime.agent.trajectory import REPLAY_FIELDS
@@ -44,7 +45,7 @@ def validate_training_args(args):
 
 
 class TrainingGateway:
-    """One loopback-authenticated server per episode; both official wire protocols."""
+    """One loopback-authenticated server per episode for all three wire protocols."""
 
     def __init__(self, args, experiment, agent, sampling_params, *, template_kwargs=None, processor=None):
         validate_training_args(args)
@@ -56,9 +57,13 @@ class TrainingGateway:
         self.limit_reached = False
         self.error = None
         self.turns = []
+        self.codex_servers = {"robot", *experiment.runtime.mcp_servers}
         self.request_limit = min(
             experiment.max_model_requests,
-            experiment.runtime.dsh.max_model_requests if agent == "dsh" else experiment.max_model_requests,
+            {
+                "dsh": experiment.runtime.dsh.max_model_requests,
+                "codex": experiment.runtime.codex.max_model_requests,
+            }.get(agent, experiment.max_model_requests),
         )
         self.session = Session(
             sampling_defaults=dict(sampling_params),
@@ -75,10 +80,15 @@ class TrainingGateway:
             reasoning_parser=getattr(args, "sglang_reasoning_parser", None),
             rollout_args=args,
         )
-        self.wires = {"cc": anthropic.AnthropicAdapter(**options), "dsh": openai.OpenAIAdapter(**options)}
+        self.wires = {
+            "cc": anthropic.AnthropicAdapter(**options),
+            "dsh": openai.OpenAIAdapter(**options),
+            "codex": responses.ResponsesAdapter(**options),
+        }
         self.app = web.Application(client_max_size=64 * 1024 * 1024)
         self.app.router.add_post("/v1/messages", self.reply)
         self.app.router.add_post("/v1/chat/completions", self.reply)
+        self.app.router.add_post("/v1/responses", self.reply)
         self.app.router.add_post("/v1/messages/count_tokens", self.count_tokens)
         self.lock = asyncio.Lock()
         self.runner = None
@@ -105,6 +115,15 @@ class TrainingGateway:
             raise web.HTTPUnauthorized(text="Invalid episode token")
 
     def translate(self, body, wire_name):
+        if wire_name == "codex":
+            if body.get("previous_response_id") or body.get("store") is True:
+                raise ValueError("Codex must send full input history with store=false")
+            return (
+                responses._translate_input(
+                    body.get("input", []), body.get("instructions"), content_transform=image_content
+                ),
+                responses._translate_tools(body.get("tools")),
+            )
         if wire_name == "cc":
             self.wires["cc"]._preprocess_body(body)
             return (
@@ -133,10 +152,12 @@ class TrainingGateway:
             if self.error:
                 return web.json_response({"error": {"message": "Episode model adapter failed"}}, status=500)
             self.requests += 1
-            wire_name = "cc" if request.path.endswith("messages") else "dsh"
+            wire_name = {"/v1/messages": "cc", "/v1/chat/completions": "dsh", "/v1/responses": "codex"}[request.path]
             wire = self.wires[wire_name]
             try:
                 body = await request.json()
+                if wire_name == "codex":
+                    body = restrict_tools(body, self.codex_servers)
                 translated, tools = self.translate(body, wire_name)
                 encoded = encode_prompt(translated, tools, self.processor, self.session.apply_chat_template_kwargs)
                 # Training CLI sampling is authoritative; harness defaults must
@@ -165,6 +186,10 @@ class TrainingGateway:
                     tool_parser_name=wire.tool_parser,
                     reasoning_parser_name=wire.reasoning_parser,
                 )
+                if wire_name == "codex":
+                    allowed = {tool["function"]["name"] for tool in tools or []}
+                    if any(call["name"] not in allowed for call in parsed.tool_uses):
+                        raise ValueError("Codex sampled a tool outside the robot MCP contract")
                 reply = wire._build_reply(parsed, turn.finish_reason, translated, tools)
                 response = await wire._respond(
                     request, body, reply, len(encoded.token_ids), len(turn.output_ids), body.get("stream", False)

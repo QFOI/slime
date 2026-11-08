@@ -83,16 +83,49 @@ class CodexHarness(BaseHarness):
         )
 
     async def write_config(self, sb: Sandbox, ctx: HarnessContext) -> None:
-        limit = int(os.environ.get(self.max_compactions_env, "-1"))
+        options = ctx.options
+        defaults = os.environ if options.get("inherit_env_defaults", True) else {}
+        limit = int(options.get("max_compactions", defaults.get(self.max_compactions_env, "-1")))
         if limit < -1:
             raise ValueError(f"{self.max_compactions_env} must be -1 or nonnegative")
         toml = self.config_toml.format(model=ctx.model_label, base_url=f"{ctx.adapter_url}/v1")
+        # Robotics and other MCP tasks can configure each episode independently.
+        # Keep routing owned by the harness, not process-wide environment overrides.
+        if options:
+            settings = dict(options.get("settings", {}))
+            forbidden = {"model", "model_provider", "model_providers"}
+            if any(key.split(".")[0] in forbidden for key in settings):
+                raise ValueError("Codex options cannot override harness model routing")
+            if options.get("system_prompt") is not None:
+                path = f"{ctx.workdir}/.harness/system.md"
+                await sb.write_file(path, options["system_prompt"])
+                settings["model_instructions_file"] = path
+            settings.setdefault("model_reasoning_effort", "medium")
+            settings.setdefault("web_search", "disabled")
+            settings.setdefault("features.multi_agent", False)
+            settings.update(
+                {
+                    "model": ctx.model_label,
+                    "model_provider": "slime",
+                    "model_providers.slime": {
+                        "name": "slime",
+                        "base_url": f"{ctx.adapter_url}/v1",
+                        "env_key": "OPENAI_API_KEY",
+                        "wire_api": "responses",
+                        "requires_openai_auth": False,
+                        "supports_websockets": False,
+                        "request_max_retries": 0,
+                        "stream_max_retries": 0,
+                    },
+                }
+            )
+            toml = "".join(f"{key} = {_toml(value)}\n" for key, value in settings.items())
         model_settings = ""
-        for env, key in (
-            (self.context_window_env, "model_context_window"),
-            (self.compact_token_limit_env, "model_auto_compact_token_limit"),
+        for env, key, option in (
+            (self.context_window_env, "model_context_window", "context_window"),
+            (self.compact_token_limit_env, "model_auto_compact_token_limit", "compact_token_limit"),
         ):
-            if value := os.environ.get(env):
+            if value := options.get(option, defaults.get(env)):
                 tokens = int(value)
                 if tokens <= 0:
                     raise ValueError(f"{env} must be positive")
@@ -126,7 +159,10 @@ class CodexHarness(BaseHarness):
     async def launch_and_wait(self, sb: Sandbox, ctx: HarnessContext, prompt: str, time_budget_sec: int) -> int:
         # ``codex exec`` is the non-interactive entrypoint
         cmd = f"codex exec {self.exec_flags} {shlex.quote(prompt)}"
-        extra = os.environ.get(self.extra_args_env, "").strip()
+        defaults = os.environ if ctx.options.get("inherit_env_defaults", True) else {}
+        extra = defaults.get(self.extra_args_env, "").strip()
+        if "args" in ctx.options:
+            extra = shlex.join(ctx.options["args"])
         if extra:
             cmd = f"{cmd} {extra}"
         env = {
@@ -137,9 +173,12 @@ class CodexHarness(BaseHarness):
         }
         # extra env vars as a JSON object, merged last so callers can override
         # the defaults above
-        extra_envs = os.environ.get(self.extra_envs_env, "").strip()
+        extra_envs = defaults.get(self.extra_envs_env, "").strip()
         if extra_envs:
             env.update(json.loads(extra_envs))
+        env.update(ctx.options.get("env", {}))
+        if ctx.options:
+            env.update(OPENAI_API_KEY=ctx.session_id, OPENAI_BASE_URL=f"{ctx.adapter_url}/v1")
         directory = shlex.quote(f"{ctx.workdir}/.harness")
         cmd = (
             f'printf \'%s\\n\' \'{{"attempts":0,"count":0,"limit_reached":false}}\' '
@@ -157,3 +196,12 @@ class CodexHarness(BaseHarness):
             "compact_attempts": int(state.get("attempts", 0)),
             "compact_limit_reached": int(state.get("limit_reached", False)),
         }
+
+
+def _toml(value):
+    """Encode JSON-compatible values as TOML, including inline MCP tables."""
+    if isinstance(value, dict):
+        return "{ " + ", ".join(f"{json.dumps(k)} = {_toml(v)}" for k, v in value.items()) + " }"
+    if isinstance(value, list):
+        return "[" + ", ".join(_toml(v) for v in value) + "]"
+    return json.dumps(value, ensure_ascii=False, allow_nan=False)

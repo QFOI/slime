@@ -1,0 +1,26 @@
+# Uses slime's actor, native CodexHarness and ResponsesAdapter, not an external API.
+tasks: [../tasks/panda-reach, ../tasks/panda-lift]
+agents: [codex]
+profiles: [intuitive, expert]
+engine:
+  kind: robosuite
+training:
+  enabled: true
+image: slime-robotics:0.2
+output_dir: ../runs/training-codex
+max_model_requests: 16
+runtime:
+  prompt:
+    user: Complete the task using the available tools and verify the physical result.
+  codex:
+    expected_version: 0.166.0
+    reasoning_effort: low
+    context_window: 16384
+    compact_token_limit: 14000
+    # Stop and mark truncated at the first compaction attempt.
+    max_compactions: 0
+    max_model_requests: 16
+    max_output_tokens: 2048
+  run:
+    timeout_sec: 600
+    api_trace: false

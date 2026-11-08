@@ -58,7 +58,7 @@ def _translate_tools(tools):
     return result or None
 
 
-def _translate_input(items, instructions=None):
+def _translate_input(items, instructions=None, *, content_transform=flatten_content, preserve_call_ids=False):
     if isinstance(items, str):
         items = [{"role": "user", "content": items}]
     if not isinstance(items, list):
@@ -78,7 +78,10 @@ def _translate_input(items, instructions=None):
         # positional correspondence, so restore call order before dropping IDs.
         for call_id in call_order:
             if call_id in results:
-                messages.append({"role": "tool", "content": results.pop(call_id)})
+                message = {"role": "tool", "content": results.pop(call_id)}
+                if preserve_call_ids:
+                    message["tool_call_id"] = call_id
+                messages.append(message)
         if results:
             raise web.HTTPBadRequest(text="Tool output has no matching call_id")
         assistant, call_order, results = None, [], {}
@@ -92,7 +95,7 @@ def _translate_input(items, instructions=None):
             call_id = item["call_id"]
             if call_id in results or call_id not in call_order:
                 raise web.HTTPBadRequest(text="Duplicate or unknown tool output call_id")
-            results[call_id] = flatten_content(item.get("output"))
+            results[call_id] = content_transform(item.get("output"))
             continue
         if results:
             flush()
@@ -107,15 +110,18 @@ def _translate_input(items, instructions=None):
                 if kind == "custom_tool_call"
                 else _arguments_as_dict(item.get("arguments"))
             )
-            assistant.setdefault("tool_calls", []).append(tool_call_dict(name, arguments))
+            call = tool_call_dict(name, arguments)
+            if preserve_call_ids:
+                call["id"] = item["call_id"]
+            assistant.setdefault("tool_calls", []).append(call)
             call_order.append(item["call_id"])
         elif kind == "message":
             role = item.get("role")
-            content = flatten_content(item.get("content"))
+            content = content_transform(item.get("content"))
             if role == "assistant":
                 if assistant is None:
                     assistant = {"role": "assistant", "content": ""}
-                assistant["content"] += content
+                assistant["content"] = _join_content(assistant["content"], content)
             elif role in {"system", "developer", "user"}:
                 flush()
                 if role in {"system", "developer"}:
@@ -124,9 +130,10 @@ def _translate_input(items, instructions=None):
                     elif len(messages) == 1 and messages[0]["role"] == "system":
                         # Codex sends multiple developer messages. Qwen3.8's
                         # template permits exactly one initial system message.
-                        messages[0]["content"] += "\n\n" + content
+                        messages[0]["content"] = _join_content(messages[0]["content"], content, "\n\n")
                     else:
-                        messages.append({"role": "user", "content": f"<{role}_message>\n{content}\n</{role}_message>"})
+                        wrapped = _join_content(f"<{role}_message>\n", content)
+                        messages.append({"role": "user", "content": _join_content(wrapped, f"\n</{role}_message>")})
                 else:
                     messages.append({"role": role, "content": content})
             else:
@@ -135,6 +142,16 @@ def _translate_input(items, instructions=None):
             raise web.HTTPBadRequest(text=f"Unsupported Responses input type: {kind}")
     flush()
     return messages
+
+
+def _join_content(left, right, separator=""):
+    if isinstance(left, str) and isinstance(right, str):
+        return left + separator + right
+
+    def blocks(value):
+        return [{"type": "text", "text": value}] if isinstance(value, str) else value
+
+    return blocks(left) + ([{"type": "text", "text": separator}] if separator else []) + blocks(right)
 
 
 def _output_items(parsed, tools):

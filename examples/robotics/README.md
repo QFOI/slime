@@ -1,7 +1,42 @@
 # Robotics rollouts in slime
 
-Harbor 任务包 → 独立机器人会话 → 官方 CC / DSH → 冻结状态 → 独立 Harbor verifier → slime `Sample`。
+Harbor 任务包 → 统一 engine/工具会话 → 官方 CC / DSH / Codex → 冻结状态 → 独立 Harbor verifier → slime `Sample`。
 支持外部 API 评测，以及接到 slime 所管理 SGLang actor 的多模态训练样本生成。CLI 使用 slime 原生的 `BaseHarness` 和 `Sandbox` 接口，任务代码与训练核心分离。
+
+统一配置入口是 [configs/unified.yaml](configs/unified.yaml)。`agents` 选择
+`cc/dsh/codex`，`profiles` 选择 `intuitive/expert`，`engine.kind` 选择
+`robosuite/real`。Codex 直接使用 `slime.agent.harness.CodexHarness` 和
+`ResponsesAdapter`；MCP、prompt、context 和 compaction 都按 episode 配置。
+三种 harness 共享 robot-rollout 包中的工具 schema 和 profile prompt。
+外部评测的 Codex Responses 请求会适配到现有 Anthropic/Chat/Gemini gateway；
+训练则直接进入 SGLang，图片与原始采样 token/logprob 一起进入 Sample。
+
+```bash
+python -m examples.robotics validate examples/robotics/configs/unified.yaml
+python -m examples.robotics rollout examples/robotics/configs/unified.yaml
+```
+
+该示例需要含 Codex 0.166.0 的 `slime-robotics:0.2` 镜像。构建时给
+`build_runtime.py` 增加 `--codex-runtime /path/to/linux-runtime`，该目录须包含
+`bin/codex` 及其同级资源目录。CC 固定 2.1.296，DSH 固定 0.1.0-rc.6。
+
+真机在同一 YAML 顶层设置：
+
+```yaml
+engine:
+  kind: real
+  driver: team_yam.driver:create_driver
+  options: {station_file: /etc/robot-rollout/yam.json}
+  lease_path: /var/lib/robot-rollout/yam.lock
+concurrency: 1
+```
+
+安装站点 SDK 适配器到 `session_python` 指向的环境，并提供对应的 Harbor
+任务及真机 verifier。task、seed、command_budget 仍由任务包决定，覆盖 engine
+中的同名默认值。驱动必须实现 RobotDriver 与可中断的 request_stop；现有
+YAM 外部适配器不随仓库分发。设备锁在打开 SDK 前获取，忙时直接拒绝；真机
+训练还须将 slime 的生成并发限制到该站点容量。不能把 Panda 的仿真 verifier
+用于真机评分。没有自动推断的 reset、归位或硬件成功信号。
 
 这是 `QFOI/slime` 的应用集成分支，不是可整包提交上游的 PR。上游的
 [贡献范围](../../CONTRIBUTING.md)仅接收 bug fix 和可验证的通用 RL 优化；独立评测流程继续由
@@ -17,7 +52,8 @@ Harbor 任务包 → 独立机器人会话 → 官方 CC / DSH → 冻结状态 
 | slime fork 基线 | THUDM/slime `540ea919e45b8b929198abce008a103be9cfc779` |
 | Claude Code | 官方 CLI `2.1.296`；直接使用 `slime.agent.harness.ClaudeCodeHarness` |
 | DeepSeek Harness / ACP | 官方 `0.1.0-rc.6`，Node `22.23.2` |
-| 共享机器人 runtime | QFOI/robot-rollout `addbad62ac202332aad8b14eb10ea481a0402936`（v0.5.1） |
+| Codex | 官方 CLI `0.166.0`；直接使用 `slime.agent.harness.CodexHarness` |
+| 共享机器人 runtime | QFOI/robot-rollout v0.6.0（精确 commit 见 build_runtime.py） |
 | 仿真 | robosuite `1.5.2` / MuJoCo `3.3.0`，CPU OSMesa |
 | Harbor 格式验证 | 官方 Harbor `0.25.0`，源码 `ac533ec72bc506c8a6bf6f296ba6ab80707fad89` |
 
@@ -31,9 +67,9 @@ Linux、Python 3.12、Docker、Bubblewrap、OSMesa。模型可在独立 GPU 机�
 
 ```bash
 git clone git@github.com:QFOI/slime.git
-git clone --branch v0.5.1 git@github.com:QFOI/robot-rollout.git
+git clone --branch codex/unified-robot-engines git@github.com:QFOI/robot-rollout.git
 cd slime
-git switch codex/robotics-training
+git switch codex/robotics-engines
 python3.12 -m venv .venv-robotics
 source .venv-robotics/bin/activate
 pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cpu
@@ -43,7 +79,9 @@ pip install -e '../robot-rollout[sim,dev]' -r examples/robotics/requirements.txt
 # 在 robot-rollout/.tools/node 安装官方 Linux Node 22.23.2 后：
 export PATH="$PWD/../robot-rollout/.tools/node/bin:$PATH"
 (cd ../robot-rollout && python scripts/install_claude.py --version 2.1.296 && bash scripts/install_dsh.sh)
-python -m examples.robotics.build_runtime --robot-rollout ../robot-rollout
+(cd ../robot-rollout && python scripts/install_codex.py --version 0.166.0 --target linux-x64)
+python -m examples.robotics.build_runtime --robot-rollout ../robot-rollout \
+  --codex-runtime ../robot-rollout/.tools/codex-0.166.0-linux-x64
 
 # 修改 YAML 中的模型名称、地址及 API key 环境变量名；不要把 key 写入 YAML。
 python -m examples.robotics validate examples/robotics/configs/robotics.yaml
@@ -54,11 +92,14 @@ python -m examples.robotics rollout examples/robotics/configs/robotics.yaml
 
 ## 一份 YAML 的边界
 
-`tasks` 引用 Harbor 目录；`agents: [cc, dsh]`、`profiles: [intuitive, expert]`、`repeats` 组成评测矩阵；`concurrency` 控制同时运行数。`image` 选已构建的 CLI runtime，`output_dir` 保存结果。路径相对 YAML 所在目录解析。
+`tasks` 引用 Harbor 目录；`agents: [cc, dsh, codex]`、`profiles: [intuitive, expert]`、`repeats` 组成评测矩阵；`concurrency` 控制同时运行数。`image` 选已构建的 CLI runtime，`output_dir` 保存结果。路径相对 YAML 所在目录解析。
 
 `runtime.models` / `runtime.model` 或 `runtime.backend` 使用 robot-rollout 的同一模型 schema，支持 `openai`、`anthropic`、`gemini`。API 采样使用 `backend.sampling`，鉴权只从 `api_key_env` 读取。图片保留在 HTTP 请求中，不经过 slime 会丢弃图片的 coding-agent text adapter。
 
 `runtime.prompt` 提供补充 user prompt 和有序 `system_parts` 文本/文件/变量。完整 user prompt 是 Harbor `instruction.md` + user 补充；完整 system prompt 是当前模式的控制契约 + 用户 system/append 部分。CLI 默认的编码人格被替换；DSH 的 PTC SDK 和必要工具机制说明仍保留。
+
+控制契约的唯一运行时来源是共享包 `robot_rollout/resources/*-system.md`。
+本目录 `prompts/` 保留旧版文本，供已有引用兼容；修改它们不会改变运行中的 prompt。
 
 | 模式 | 真正提供的工具 | CC / DSH |
 |---|---|---|
@@ -71,7 +112,7 @@ python -m examples.robotics rollout examples/robotics/configs/robotics.yaml
 
 可调整的 CC 项：`max_turns`、`max_output_tokens`、`context_window`、`thinking_budget`、`effort`、`max_budget_usd`、`compaction.enabled/threshold_pct/max_compactions`。DSH 项沿用 `Dsh` schema：请求/输出预算、context、compaction、PTC compute/wall/heap/output 预算、启动/转录等待等。模式固定内置工具为空、MCP 来源、单 agent、DSH native/PTC 与串行动作；不允许用任意 CLI 参数/插件/setting hooks 绕过模式。共享请求总预算使用顶层 `max_model_requests`；DSH 另受自身 `dsh.max_model_requests` 限制，取更严格的一项。
 
-完整字段和默认值见共享 runtime 的 [配置索引](https://github.com/QFOI/robot-rollout/blob/v0.5.1/docs/CONFIG-FIELDS.md)、[CC 配置](https://github.com/QFOI/robot-rollout/blob/v0.5.1/docs/CONFIGURATION.md)、[DSH 配置](https://github.com/QFOI/robot-rollout/blob/v0.5.1/docs/DSH-CONFIGURATION.md)。本模块以上述模式约束为准，不能把共享 runtime 的所有可选能力都开启。CC 在禁用环境 settings 来源后显式加载本 episode 的受控 settings，压缩次数 hook 在预算耗尽时停止 CLI。DSH 没有 CC 的压缩次数上限，使用总请求/墙钟预算。
+完整字段和默认值见共享 runtime 的 [配置索引](https://github.com/QFOI/robot-rollout/blob/codex/unified-robot-engines/docs/CONFIG-FIELDS.md)、[CC 配置](https://github.com/QFOI/robot-rollout/blob/codex/unified-robot-engines/docs/CONFIGURATION.md)、[DSH 配置](https://github.com/QFOI/robot-rollout/blob/codex/unified-robot-engines/docs/DSH-CONFIGURATION.md)。本模块以上述模式约束为准，不能把共享 runtime 的所有可选能力都开启。CC 在禁用环境 settings 来源后显式加载本 episode 的受控 settings，压缩次数 hook 在预算耗尽时停止 CLI。DSH 没有 CC 的压缩次数上限，使用总请求/墙钟预算。
 
 ## Harbor 数据与独立评分
 
@@ -79,12 +120,12 @@ python -m examples.robotics rollout examples/robotics/configs/robotics.yaml
 task/
   instruction.md
   task.toml                # metadata.task_type="robotics"，agent/verifier timeout
-  environment/robot.json   # driver factory、task、seed、command_budget
+  environment/robot.json   # task、seed、command_budget
   tests/test.sh            # 只在 agent 结束后进入 verifier 容器
   tests/verify.py
 ```
 
-提供 `panda-reach`（六维姿态跟踪）和 `panda-lift`（真实 Lift 物理判定）。共享机器人 API 使用 robot-rollout 的 `RobotDriver` / `ExpertRobotDriver`；换真机只实现该驱动并更换 `environment/robot.json` 中 factory，CC/DSH 工具调用格式保持一致。真机厂商驱动不在此示例内。
+提供 `panda-reach`（六维姿态跟踪）和 `panda-lift`（真实 Lift 物理判定）。共享机器人 API 使用 robot-rollout 的 `RobotDriver` / `ExpertRobotDriver`；换真机实现该驱动，在实验 YAML 设置 `engine.kind: real` 和 `engine.driver`，并提供对应真机任务与 verifier。CC/DSH/Codex 工具调用格式保持一致。真机厂商驱动不在此示例内。
 
 单回合私有模拟器进程提供带临时鉴权的 HTTP MCP；CLI 容器没有 host 文件挂载。agent 终止并销毁容器后，机器人进程停止，状态证据进入另一个无网络 verifier 容器。`reward.json` / `reward.txt` 遵循 Harbor 约定；缺失、非数值、NaN、超时视为基础设施失败，不能冒充有效的 0 分任务。模型正常停止但未完成任务则由验证器给 0 分。专家任务还要求成功 Python 程序确实加载测量深度。
 

@@ -88,7 +88,7 @@ def test_training_images_cannot_read_host_files_or_remote_urls(uri):
         image_content([{"type": "image_url", "image_url": {"url": uri}}])
 
 
-@pytest.mark.parametrize("agent", ["cc", "dsh"])
+@pytest.mark.parametrize("agent", ["cc", "dsh", "codex"])
 @pytest.mark.parametrize("fault", [None, "length", "logprobs", "count"])
 def test_multimodal_turns_use_real_sampler_tokens_and_independent_pixels(agent, fault):
     async def run():
@@ -129,6 +129,9 @@ def test_multimodal_turns_use_real_sampler_tokens_and_independent_pixels(agent, 
                     ]
                     body = {"messages": [{"role": "user", "content": content}], "temperature": 0.01}
                     path = "/v1/messages" if agent == "cc" else "/v1/chat/completions"
+                    if agent == "codex":
+                        path = "/v1/responses"
+                        body = {"input": body.pop("messages"), **body, "store": False}
                     headers = {"Authorization": "Bearer " + gateway.token}
                     async with client.post(gateway.url + path, json=body, headers=headers) as response:
                         assert response.status == (500 if fault else 200)

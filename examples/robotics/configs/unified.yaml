@@ -1,0 +1,34 @@
+tasks: [../tasks/panda-reach, ../tasks/panda-lift]
+agents: [cc, dsh, codex]
+profiles: [intuitive, expert]
+engine:
+  kind: robosuite
+repeats: 1
+concurrency: 1
+image: slime-robotics:0.2
+output_dir: ../runs/unified
+max_model_requests: 40
+training: {enabled: false}
+runtime:
+  backend:
+    kind: openai
+    base_url: http://127.0.0.1:8000/v1
+    model: your-vision-tool-model
+    api_key_env: ROBOT_MODEL_API_KEY
+    image_mode: preserve
+    sampling: {temperature: 0.2}
+  prompt:
+    system_mode: append
+    system_parts:
+      - text: "Use the current measured observations to complete the task."
+    user: "Complete the task and verify the final physical state."
+  codex:
+    expected_version: 0.166.0
+    reasoning_effort: medium
+    context_window: 131072
+    compact_token_limit: 91750
+    max_compactions: 2
+    max_output_tokens: 8192
+    max_model_requests: 40
+  run:
+    timeout_sec: 1200

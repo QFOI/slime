@@ -1,5 +1,8 @@
 # hy-stem robotics rollout 验收（2026-11-01）
 
+此页保留 v0.5.1 的历史模型评测，不能作为新 Codex/engine 接入的验收。
+当前 v0.6.0 / Codex / 统一 engine 的新增检查见 [2026-11-08 记录](unified-engines.md)。
+
 真实 Gemini 最终 **6/8** 个组合通过独立物理评分。协议矩阵另有 **8/8** 通过。两类结果分开统计；协议测试使用确定性模型，不代表 LLM 能力。
 
 实现提交：`52a96bef82ce755066c903c2ab0e1d0b1a6876f3`。共享 runtime 为 robot-rollout v0.5.1；CC 2.1.296、官方 DSH/ACP 0.1.0-rc.6、Node 22.23.2。完整版本和逐例证据见 [evidence.json](https://github.com/QFOI/slime/blob/5ee2b5cb/examples/robotics/validation/evidence.json)。

@@ -12,7 +12,7 @@ timeout_sec = 1800
 timeout_sec = 60
 
 [environment]
-docker_image = "slime-robotics:0.1"
+docker_image = "slime-robotics:0.2"
 cpus = 2
 memory_mb = 4096
 storage_mb = 8192
